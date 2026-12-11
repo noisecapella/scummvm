@@ -2,6 +2,13 @@
 
 This is an AI-driven effort to add support for Star Trek: Judgment Rites using Qwen 3.8 Flash Next. Mostly this is just a learning experience for me, a project to see how I can make use of a local LLM on my desktop to complete a significant project like this, though I hope to end up with a fully working high quality implementation. This won't be submitted upstream.
 
+## Goals
+
+ - Have Star Trek: Judgment Rites and Star Trek: 25th Anniversary be fully playable
+ - Support all devices supported by either game and ScummVM (in particular sound and midi)
+ - Hook the game's event loop to the operating system to minimize CPU use
+ - Support all ScummVM platforms
+
 # [ScummVM README](https://www.scummvm.org/) · [![Translation status](https://translations.scummvm.org/widgets/scummvm/-/scummvm/svg-badge.svg)](https://translations.scummvm.org/engage/scummvm/?utm_source=widget) [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md#pull-requests)
 
 ## About ScummVM
