@@ -1699,6 +1699,28 @@ void Stjr86Kernel::hostMouseMotion(float xrel, float yrel) {
 	if (_mY < (float)_mMinY) _mY = (float)_mMinY;
 }
 
+// Absolute pointer placement (guest pixel units).  Accumulate the mickey delta so
+// motion readers (AX=0B) still observe the move, then set the absolute position the
+// position reader (AX=03) returns.  Clamped to the guest's AX=07/08 range.
+void Stjr86Kernel::hostMouseScreen(float sx, float sy, int sw, int sh) {
+	if (sw <= 0) sw = 1;
+	if (sh <= 0) sh = 1;
+	float gx = (float)_mMinX + (sx / (float)sw) * ((float)_mMaxX - (float)_mMinX + 1.0f);
+	float gy = (float)_mMinY + (sy / (float)sh) * ((float)_mMaxY - (float)_mMinY + 1.0f);
+	hostMouseAbsolute(gx, gy);
+}
+
+void Stjr86Kernel::hostMouseAbsolute(float x, float y) {
+	if (x < (float)_mMinX) x = (float)_mMinX;
+	if (x > (float)_mMaxX) x = (float)_mMaxX;
+	if (y < (float)_mMinY) y = (float)_mMinY;
+	if (y > (float)_mMaxY) y = (float)_mMaxY;
+	_mMickeyX += (x - _mX);
+	_mMickeyY += (y - _mY);
+	_mX = x;
+	_mY = y;
+}
+
 // Host-side button: mirrors Mouse_ButtonPressed()/Mouse_ButtonReleased().  STJR
 // polls AX=03 (return buttons in BX) and AX=05/06 (per-button press/release
 // counts).  No IRQ12 needed since STJR does not install an INT 33h callback.

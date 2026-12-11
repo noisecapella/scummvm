@@ -14,6 +14,8 @@
 #define FORBIDDEN_SYMBOL_EXCEPTION_FILE
 #define FORBIDDEN_SYMBOL_EXCEPTION_FPRINTF
 #define FORBIDDEN_SYMBOL_EXCEPTION_GETENV
+#define FORBIDDEN_SYMBOL_EXCEPTION_getenv
+#define FORBIDDEN_SYMBOL_EXCEPTION_stderr
 #define FORBIDDEN_SYMBOL_EXCEPTION_SNPRINTF
 #define FORBIDDEN_SYMBOL_EXCEPTION_STD_FIND
 
@@ -30,6 +32,7 @@
 #include "common/path.h"
 #include "common/fs.h"
 #include "common/system.h"
+#include "graphics/cursorman.h"
 #include "graphics/paletteman.h"
 #include "graphics/pixelformat.h"
 #include "graphics/palette.h"
@@ -40,6 +43,8 @@
 #include "audio/decoders/raw.h"
 
 #include <cstdio>
+#include <map>
+#include <string>
 
 namespace Startrek {
 
@@ -270,7 +275,15 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 	cpu.interruptHook = [&](int vec, Startrek::Stjr86Cpu &c) -> bool {
 		return kern.interrupt(vec, c);
 	};
+	// STJR86_AUDIO_DEBUG=1: histogram audio-device port traffic + count samples produced
+	// by the SB/PC-speaker pipeline, printed every ~3s and at exit.  Lets us tell, in
+	// gameplay, whether the game drives SB DMA, MPU-401 (MIDI), AdLib/OPL, PC speaker,
+	// or none (Redbook CD audio) - and whether our mixer is actually getting samples.
+	const bool aDbg = getenv("STJR86_AUDIO_DEBUG") != nullptr;
+	std::map<uint16_t,uint64_t> aWr, aRd;
+	uint64_t totSbSamples = 0, totSpkSamples = 0;
 	cpu.portHook = [&](uint16_t port, uint8_t val, bool write, Startrek::Stjr86Cpu &) -> uint8_t {
+		if (aDbg) { if (write) aWr[port]++; else aRd[port]++; }
 		if (write) { kern.portWrite(port, val); return 0; }
 		return kern.portRead(port);
 	};
@@ -281,6 +294,13 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 	// Set up 320x200 8bpp indexed framebuffer (matches mode 13h output).
 	::Graphics::PixelFormat fmt = ::Graphics::PixelFormat::createFormatCLUT8();
 	initGraphics(320, 200, &fmt);
+
+	// STJR draws its own software cursor from the INT 33h position (AX=03).  Show only
+	// that one and hide the system cursor, so there is a single pointer.  We then drive
+	// the guest position from the desktop pointer (hostMouseScreen) so the in-game
+	// cursor sits exactly under where the user's pointer is.  STJR86_HOSTCURSOR=1 keeps
+	// the system cursor visible (e.g. for debugging the two-cursor offset).
+	if (!getenv("STJR86_HOSTCURSOR")) CursorMan.showMouse(false);
 
 	StjrVga &vga = kern.vga();
 
@@ -315,6 +335,24 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 	// M16: track CT mixer master volume changes and reflect them on the SB stream.
 	// DOSBox's CT mixer uses 0..31 (4-bit).  ScummVM per-channel volume is 0..255.
 	int sbLastMasterVol = -1;
+
+	uint32_t audioLastReportMs = 0;
+	auto audioReport = [&](const char *tag) {
+		if (!aDbg) return;
+		struct R { const char*nm; uint16_t lo, hi; } rr[] = {
+			{"SB_DSP",0x220,0x22F},{"SB_MIX",0x22C,0x22D},{"OPL",0x388,0x38B},
+			{"MPU401",0x330,0x331},{"GAME",0x201,0x201},{"SPKR61",0x61,0x61}};
+		std::string s = "[audio "; s += tag; s += "] sbMaster=";
+		s += std::to_string(kern.sbMasterVolume());
+		s += " totSBsamp="; s += std::to_string((unsigned long long)totSbSamples);
+		s += " totSPKsamp="; s += std::to_string((unsigned long long)totSpkSamples); s += " |";
+		for (auto &x : rr) { uint64_t w=0,r=0;
+			for (auto &k : aWr) if (k.first>=x.lo && k.first<=x.hi) w+=k.second;
+			for (auto &k : aRd) if (k.first>=x.lo && k.first<=x.hi) r+=k.second;
+			s += " "; s += x.nm; s += "(w="; s += std::to_string((unsigned long long)w);
+			s += ",r="; s += std::to_string((unsigned long long)r); s += ")"; }
+		debug("%s", s.c_str());
+	};
 
 	while (!Engine::shouldQuit() && !kern.terminated()) {
 		double frameStartMs = hostMs;
@@ -372,6 +410,7 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 			int16_t spkIn[1024];
 			int sbGot = kern.sbAudioPop(sbIn, 1024);
 			int spkGot = kern.spkAudioPop(spkIn, 1024);
+			totSbSamples += sbGot; totSpkSamples += spkGot;
 			int sbRate = kern.sbAudioRate();
 			if (sbRate <= 0) sbRate = 11111;
 			int sbOut = sbGot > 0 ? (int)((int64_t)sbGot * kMixerRate / sbRate) : 0;
@@ -403,6 +442,11 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 
 		g_system->updateScreen();
 
+		if (aDbg && g_system->getMillis() - audioLastReportMs > 3000) {
+			audioLastReportMs = g_system->getMillis();
+			audioReport("periodic");
+		}
+
 		// M4: forward host input to the kernel.  Keyboard events go to the
 		// 8042 model + IRQ1 (vec 9); mouse motion/buttons go straight to the
 		// INT 33h state (no IRQ12 -- STJR polls AX=03).
@@ -416,8 +460,15 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 				hostKey(cpu, kern, ev.kbd.keycode, false);
 				break;
 			case Common::EVENT_MOUSEMOVE:
-				kern.hostMouseMotion((float)(ev.mouse.x - lastMX),
-				                     (float)(ev.mouse.y - lastMY));
+				// Drive the guest cursor to the desktop pointer (proportional mapping into
+				// the guest's INT 33h range) so the two coincide.  STJR86_RELMOUSE=1 falls
+				// back to the old relative-delta feeding.
+				if (getenv("STJR86_RELMOUSE")) {
+					kern.hostMouseMotion((float)(ev.mouse.x - lastMX),
+					                     (float)(ev.mouse.y - lastMY));
+				} else {
+					kern.hostMouseScreen((float)ev.mouse.x, (float)ev.mouse.y, 320, 200);
+				}
 				lastMX = ev.mouse.x;
 				lastMY = ev.mouse.y;
 				break;
@@ -443,6 +494,14 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 		} else if ((int)(nowMs - frameDeadlineMs) > 100) {
 			frameDeadlineMs = nowMs;
 		}
+	}
+
+	if (aDbg) {
+		audioReport("final");
+		debug("[audio final] port writes (by port number):");
+		int _pc = 0;
+		for (auto &k : aWr) { if (++_pc > 48) break;
+			debug("  wr 0x%03X : %llu", k.first, (unsigned long long)k.second); }
 	}
 
 	debug("STJR86: exiting frame loop (terminated=%d quit=%d int21=%llu)",

@@ -173,6 +173,17 @@ public:
 	// IRQ12 / vec 74 here; the guest sees the state changes on its next poll.
 	void hostMouseMotion(float xrel, float yrel);
 	void hostMouseButton(int button, bool down);
+	// Absolute pointer placement (guest pixel coords).  Used by hosts that track the
+	// desktop cursor 1:1 so the in-game cursor lands exactly under the system pointer
+	// (STJR reads its cursor position from INT 33h AX=03).  Accumulates the mickey
+	// delta too, so AX=0B motion readers still observe the move.  Clamped to the
+	// range the guest set via AX=07/08.
+	void hostMouseAbsolute(float x, float y);
+	// Map host screen coords (0..sw, 0..sh) proportionally into the guest's current
+	// INT 33h range [mMinX..mMaxX]x[mMinY..mMaxY] and place the cursor there.  This is
+	// correct whether the guest left the default 0..639 range or narrowed it to its
+	// own screen width, so the in-game cursor tracks the desktop pointer 1:1.
+	void hostMouseScreen(float sx, float sy, int sw, int sh);
 
 	// Read accessors (used by tests/drivers; the live path uses hostMouse* to push).
 	float    mX() const { return _mX; }
