@@ -49,6 +49,7 @@ namespace StarTrek {
 
 static const char *const directoryGlobs[] = {
 	"misc",
+	"TREK2",
 	0
 };
 
@@ -316,6 +317,20 @@ static const StarTrekGameDescription gameDescriptions[] = {
 			"stjr",
 			"CD",
 			AD_ENTRY1s("data.001", "1c8de3c02f69c07c582d59d3c29e4dd9", 3318644),
+			Common::EN_ANY,
+			Common::kPlatformDOS,
+			ADGF_UNSTABLE,
+			GUIO2(GUIO_RENDERVGA, GUIO_RENDEREGA)
+		},
+		GType_STJR,
+		GF_CDROM,
+	},
+
+	{ // STJR GOG re-release (EN) - data.001 differs from the original CD
+		{
+			"stjr",
+			"GOG",
+			AD_ENTRY1s("data.001", "8bdfcc5565293825c0c9fcc980efa07e", 3318644),
 			Common::EN_ANY,
 			Common::kPlatformDOS,
 			ADGF_UNSTABLE,

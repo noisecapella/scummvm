@@ -142,6 +142,14 @@ bool StarTrekEngine::loadGame(int slot) {
 
 	_lastGameMode = _gameMode;
 
+	// STJR: the room + actors were already restored by saveOrLoadGameData()'s STJR
+	// branch (it calls loadSTJRRoom + re-places the crew). Skip the ST25 post-load
+	// block below — it would call initBridge()/loadAnimationFrame() on ST25 assets
+	// (bridge palettes/LUTs, mission ANMs) that don't exist for STJR and would fail
+	// (e.g. "Could not find file 'bridga.LUT'!"). run() enters the STJR room loop.
+	if (getGameType() == GType_STJR)
+		return true;
+
 	if (_gameMode == GAMEMODE_AWAYMISSION) {
 		for (int i = 0; i < NUM_ACTORS; i++) {
 			Actor *a = &_actorList[i];
@@ -173,6 +181,51 @@ bool StarTrekEngine::saveOrLoadGameData(Common::SeekableReadStream *in, Common::
 			cleanupBridge();
 		else // Assume GAMEMODE_AWAYMISSION
 			unloadRoom();
+	}
+
+	// STJR uses a custom room loop (not the ST25 bridge/away-mission flow).
+	// Save only the STJR state and skip the ST25-specific fields below.
+	if (getGameType() == GType_STJR) {
+		byte stjrInRoom = _stjrInRoom ? 1 : 0;
+		ser.syncAsByte(stjrInRoom);
+		if (stjrInRoom) {
+			ser.syncString(_stjrRoomName);
+			int16 kx, ky, pv = _stjrPendingVerb;
+			int16 talkCount = (int16)_stjrTalkIndex.size();
+			if (ser.isLoading()) {
+				ser.syncAsSint16LE(kx);
+				ser.syncAsSint16LE(ky);
+				ser.syncAsSint16LE(pv);
+				ser.syncAsSint16LE(talkCount);
+				_stjrTalkIndex.clear();
+				for (int i = 0; i < talkCount; i++) {
+					uint16 objId; int16 idx;
+					ser.syncAsUint16LE(objId);
+					ser.syncAsSint16LE(idx);
+					_stjrTalkIndex[objId] = idx;
+				}
+				_stjrPendingVerb = pv;
+				// Re-load the room, then restore Kirk's position.
+				loadSTJRRoom(_stjrRoomName);
+				_actorList[0].pos.x = kx;
+				_actorList[0].pos.y = ky;
+			} else {
+				kx = _actorList[0].pos.x;
+				ky = _actorList[0].pos.y;
+				ser.syncAsSint16LE(kx);
+				ser.syncAsSint16LE(ky);
+				ser.syncAsSint16LE(pv);
+				ser.syncAsSint16LE(talkCount);
+				for (Common::HashMap<uint16, int>::iterator it = _stjrTalkIndex.begin();
+				     it != _stjrTalkIndex.end(); ++it) {
+					uint16 keyCopy = (*it)._key;
+					ser.syncAsUint16LE(keyCopy);
+					int16 idx = (int16)(*it)._value;
+					ser.syncAsSint16LE(idx);
+				}
+			}
+		}
+		return true;
 	}
 
 	ser.syncAsUint16LE(_gameMode);

@@ -225,6 +225,10 @@ void Graphics::setPri(byte val) {
 	memset(_priData, val, sizeof(_priData));
 }
 
+void Graphics::setPriFromBuffer(const byte *buf) {
+	memcpy(_priData, buf, SCREEN_WIDTH * SCREEN_HEIGHT / 2);
+}
+
 byte Graphics::getPriValue(int x, int y) {
 	assert(_screenRect.contains(x, y));
 
@@ -585,6 +589,27 @@ void Graphics::forceDrawAllSprites(bool updateScreenFlag) {
 	drawAllSprites(updateScreenFlag);
 }
 
+void Graphics::forceFullRedraw() {
+	// Blit the entire background image to the screen (one row at a time via
+	// copyRectToScreen, which handles the screen lock correctly), then re-draw
+	// all sprites on top. This is the one case where the dirty-rect system
+	// (drawAllSprites) isn't enough: after a full-screen overlay is removed, no
+	// sprite's dirty rect covers the whole screen, so the old overlay pixels
+	// would remain in place (a black/cyan screen). A full background blit + a
+	// sprite pass fixes that.
+	if (_backgroundImage) {
+		for (int y = 0; y < SCREEN_HEIGHT; y++) {
+			_vm->_system->copyRectToScreen(
+				_backgroundImage->pixels + (y * SCREEN_WIDTH),
+				SCREEN_WIDTH, 0, y, SCREEN_WIDTH, 1);
+		}
+	}
+	// Now re-draw all sprites over the fresh background.
+	for (int i = 0; i < _numSprites; i++)
+		_sprites[i]->bitmapChanged = true;
+	drawAllSprites(true);
+}
+
 void Graphics::updateScreen() {
 	if (_lockedMousePos.x != -1)
 		_vm->_system->warpMouse(_lockedMousePos.x, _lockedMousePos.y);
@@ -632,6 +657,10 @@ void Graphics::addSprite(Sprite *sprite) {
 	sprite->lastDrawRect.right = -2;
 
 	_sprites[_numSprites++] = sprite;
+}
+
+void Graphics::clearSprites() {
+	_numSprites = 0;
 }
 
 void Graphics::delSprite(Sprite *sprite) {
@@ -720,6 +749,30 @@ void Graphics::drawBackgroundImage(const char *filename) {
 
 	delete[] pixels;
 	delete[] palette;
+}
+
+void Graphics::loadBGDAsBackground(const Common::String &name) {
+	// STJR BGD: 768-byte 24-bit palette + u16 x,y,w,h + w*h palette-index pixels.
+	// Load the pixels into _backgroundImage (for sprite compositing) and apply the palette.
+	Common::MemoryReadStreamEndian *stream = _vm->_resource->loadFile(name + ".BGD");
+	byte *palette = new byte[256 * 3];
+	stream->read(palette, 256 * 3);
+	for (int i = 0; i < 256 * 3; i++)
+		palette[i] <<= 2;
+
+	delete _backgroundImage;
+	_backgroundImage = new Bitmap(stream, true); // reads x,y,w,h,pixels; deletes stream
+
+	_vm->_system->getPaletteManager()->setPalette(palette, 0, 256);
+	delete[] palette;
+}
+
+void Graphics::setBlankBackground(byte c) {
+	delete _backgroundImage;
+	_backgroundImage = new Bitmap(SCREEN_WIDTH, SCREEN_HEIGHT);
+	byte *px = _backgroundImage->pixels;
+	for (int i = 0; i < SCREEN_WIDTH * SCREEN_HEIGHT; i++)
+		px[i] = c;
 }
 
 } // End of namespace StarTrek

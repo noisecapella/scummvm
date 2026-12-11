@@ -41,6 +41,7 @@ struct ResourceIndex {
 	uint16 fileCount;
 	uint16 uncompressedSize;	// used in the demo
 	Common::String fileName;
+	int archiveId;			// which archive this entry came from
 
 	ResourceIndex() {
 		indexOffset = 0;
@@ -48,6 +49,22 @@ struct ResourceIndex {
 		fileCount = 0;
 		uncompressedSize = 0;
 		fileName = "";
+		archiveId = 0;
+	}
+};
+
+// A single game data archive (e.g. "data", "sentnl"). STJR splits content across a
+// main archive plus one archive per episode; ST25 uses only the main archive.
+struct Archive {
+	Common::String dirName;	// e.g. "data.dir"
+	Common::String dataName;	// e.g. "data.001"
+	Common::String runName;	// e.g. "data.run"
+
+	Archive() : dirName(""), dataName(""), runName("") {}
+	Archive(const Common::String &base) {
+		dirName = base + ".dir";
+		dataName = base + ".001";
+		runName = base + ".run";
 	}
 };
 
@@ -59,6 +76,11 @@ public:
 	Common::List<ResourceIndex> searchIndex(Common::String filename);
 	Common::MemoryReadStreamEndian *loadFile(Common::String filename, int fileIndex = 0, bool errorOnNotFound = true);
 	Common::MemoryReadStreamEndian *loadBitmapFile(Common::String baseName);
+
+	// Load an additional data archive (main "data" plus per-episode archives for STJR).
+	void loadArchive(const Common::String &baseName);
+	int findArchive(const Common::String &baseName) const;
+	const Archive &archiveAt(int id) const;
 
 	/**
 	 * TODO: Figure out what the extra parameters are, and if they're important.
@@ -76,13 +98,16 @@ public:
 	}
 
 	Common::List<ResourceIndex> _resources;
+	Common::List<Archive> _archives;
 
 private:
 	void readIndexFile();
+	void readArchiveIndex(Archive &archive);
+	void readArchiveIndexMac(Archive &archive);
 	ResourceIndex getIndex(Common::String filename);
 	ResourceIndex getIndexEntry(Common::SeekableReadStream *indexFile);
 	Common::MemoryReadStreamEndian *loadSequentialFile(Common::String filename, int fileIndex = 0);
-	uint32 getSequentialFileOffset(uint32 offset, int fileIndex);
+	uint32 getSequentialFileOffset(uint32 offset, int fileIndex, int archiveId);
 
 	//IWFile *_iwFile;
 	Common::MacResManager *_macResFork;

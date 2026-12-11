@@ -23,6 +23,7 @@
 #define STARTREK_H
 
 #include "common/events.h"
+#include "common/hashmap.h"
 #include "common/list.h"
 #include "common/ptr.h"
 #include "common/random.h"
@@ -46,6 +47,8 @@
 #include "startrek/object.h"
 #include "startrek/sound.h"
 #include "startrek/space.h"
+#include "startrek/stjr_room.h"
+#include "startrek/stjr_bytecode.h"
 #include "startrek/detection.h"
 
 
@@ -246,6 +249,37 @@ public:
 	Common::Error run() override;
 	Common::Error runGameMode(int mode, bool resume);
 
+	// STJR-specific boot flow (STJR has no ST25 3D intro; its own intro/title/bridge).
+	// Generic multi-room navigation (STJR_NOTES 15.9): load away-mission rooms by
+	// name and follow the filename-convention room graph (3-room episodes: 0 -> 2 -> 10;
+	// 1-room episodes: 0 only), running an interactive per-room loop in each room.
+	Common::Error runSTJRBoot(bool alreadyLoadedSave = false);
+	///< Run the game via the built-in real-mode 8086 emulator (exact fidelity).
+	Common::Error runSTJR86Emulator();
+	///< Strip the trailing room number ("noman2" -> "noman").
+	static Common::String stjrRoomBase(const Common::String &roomName);
+	///< Next room in the decoded room-graph chain (data-driven; see ROOM TRANSITION
+	///< GRAPH in STJR_NOTES). Falls back to the filename convention for unknown eps.
+	Common::String stjrNextRoom(const Common::String &roomName) const;
+	///< State-gated exit: non-empty reason string if the door to the next room is
+	///< still locked (talk to all talkable NPCs first), empty if open.
+	Common::String stjrExitBlocked() const;
+	///< Episode background-music stem for a room ("noman2" -> "noman g").
+	Common::String stjrRoomMusic(const Common::String &roomName);
+	///< Place the away crew + (per-room) alien NPCs at DOS-derived positions.
+	void stjrPlaceRoomCrew(const Common::String &roomName, int16 kirkX, int16 kirkY);
+	// Synthesize clickable anchors for the room's talkable NPCs (decoded from the
+	// bytecode's 0x0f Talk commands) so the Talk verb can target them per-NPC.
+	void stjrSynthesizeTalkableAnchors(const Common::String &roomName, int16 kirkX, int16 kirkY);
+	///< Load a room's RDF data, background (BGD+PRI), walk grid (MAP/IW) and the player.
+	bool loadSTJRRoom(const Common::String &roomName);
+	///< Load the Enterprise bridge hub room (BRIDGE.BGD/PRI + synthesized grid + crew).
+	bool loadSTJRBridge();
+	///< Headless navigation test: render the room, dump screen + metadata, auto-advance.
+	void runSTJRNavTestRoom(const Common::String &roomName);
+	///< Interactive event loop for the current room (walk, click-to-walk, exit, quit).
+	Common::Error runSTJRRoomLoop();
+
 	// Transporter room
 	void runTransportSequence(const Common::String &name);
 
@@ -380,6 +414,12 @@ public:
 	 * Set an actor's animation, position, and scale.
 	 */
 	int loadActorAnim(int actorIndex, const Common::String &animName, int16 x, int16 y, Fixed8 scale);
+	/**
+	 * Place a single (non-animated) sprite for an actor at a position. Used for STJR
+	 * away-mission crew who are captured mid-walk (a single frame, no .ANM).
+	 * animType is set to 3 so updateActorAnimations() skips it (no animFile access).
+	 */
+	int addStaticActor(int actorIndex, const Common::String &bmpName, int16 x, int16 y, Fixed8 scale, int16 offset = 0);
 	void loadBanFile(const Common::String &name);
 	/**
 	 * Tries to make an actor walk to a position.
@@ -806,6 +846,92 @@ private:
 	Math::CosineTable _cosineTable;
 	Room *_room;
 	Common::List<ComputerTopic> _computerTopics;
+
+	// --- STJR generic room loader / multi-room navigation (STJR_NOTES 15.9) ---
+	StjrRoom _stjrRoom;        ///< parsed RDF data of the current room
+	StjrBytecode::Interpreter _stjrBytecode; ///< decoded RDF bytecode commands (Option B)
+	Common::String _stjrRoomName; ///< current room name (e.g. "noman2", no extension)
+	bool _stjrExitRequested;   ///< set by the room loop when the exit is triggered
+	bool _stjrQuit;            ///< set by the room loop on Esc/q
+	bool _stjrInRoom = false;  ///< true while an STJR room is active (for save/load)
+
+	// --- STJR click-to-interact (STJR_NOTES 16.x) ---
+	// An on-screen message shown when the player clicks an object anchor
+	// (object identity + available verbs + a hint). Rendered as a text-box
+	// sprite over the room; stays up until the player clicks to dismiss it
+	// (a large _stjrMessageFrames backstop prevents it lingering forever).
+	Common::String _stjrMessage;
+	int _stjrMessageFrames = 0;
+	Sprite *_stjrMessageSprite = nullptr;   ///< the persistent message-box sprite
+	Bitmap *_stjrMessageBitmap = nullptr;   ///< the message-box bitmap (owned)
+	bool _stjrMessageBoxCleared = true;     ///< true when the box is currently blank
+
+	// --- STJR Talk verb: per-object dialogue line cycling (STJR_NOTES 17.x) ---
+	// When the player clicks a character (Talk verb), we show that character's
+	// next dialogue line from the room's dialogue pool and advance the index so
+	// repeated clicks keep the conversation going. The index is reset when the
+	// room changes. Keyed by object id.
+	Common::HashMap<uint16, int> _stjrTalkIndex;
+	// Parallel index for the LOOK verb (object description lines), so LOOK and
+	// TALK don't advance the same cursor.
+	Common::HashMap<uint16, int> _stjrLookIndex;
+	// Per-NPC conversation state (the bytecode's `ax` register): advances with
+	// each Talk, selecting which line in the NPC's dialogue tree to show. Keyed
+	// by object id. Reset when the room changes.
+	Common::HashMap<uint16, int> _stjrConvIndex;
+	// Per-NPC stable base offset into the dialogue pool for the conversation
+	// window (so each NPC's conversation starts from a consistent point). Keyed
+	// by object id.
+	Common::HashMap<uint16, int> _stjrTalkBase;
+	// Show the next dialogue line for the clicked object (Talk verb). Returns the
+	// line text (or an empty string if the room has no dialogue). If `outTag`
+	// is non-null, the line's tag (e.g. "NM5-26") is stored there; the tag is
+	// the matching VCC voice clip name, so the caller can play the voice.
+	Common::String stjrNextTalkLine(uint16 objectId, Common::String *outTag = nullptr);
+	// Show the next *description* line for the clicked object (LOOK verb).
+	Common::String stjrNextLookLine(uint16 objectId, Common::String *outTag = nullptr);
+
+	// Best-effort identity for an object id (id + screen position; the exact
+	// id->name mapping is not yet confirmed, so we avoid showing a wrong name).
+	Common::String stjrObjectName(uint16 objectId) const;
+	// Build the on-screen interaction message for the object whose anchor was
+	// clicked (object identity + verb list + a sample dialogue line). Returns
+	// false if the room is empty (caller should then fall through to walk).
+	bool stjrObjectInteractionMessage(uint16 objectId, int verb = 0);
+	// Build (or replace) the on-screen message box as a sprite.
+	void stjrBuildMessageSprite();
+	// Draw the active _stjrMessage text box onto the screen (if any); tears the
+	// message sprite down once its lifetime expires.
+	void stjrDrawMessage();
+
+	// --- STJR title screen + main menu (DOSBox-style boot flow) ---
+	// A brief title/logo screen (game name in the message-box style), then the
+	// main menu with New Game / Load Game options. The menu reuses the same
+	// text-box UI as the in-game dialogue box. Selecting an option plays an SFX
+	// and the computer voice (VCC COMPUTER.VCC), matching the DOS original.
+	// Returns true if the player chose to start a new game (or resume), false to
+	// quit.
+	int stjrTitleAndMenu(); ///< 0=quit, 1=New Game, 2=Load Game
+	// Draw a full-screen title (logo) screen: dark background + the game title.
+	void stjrDrawTitleScreen();
+	// Draw the main menu box (New Game / Load Game) with the highlighted option.
+	void stjrDrawMenu(int selectedIndex);
+	// Ensure the full-screen menu sprite exists; return its pixel buffer.
+	byte *stjrEnsureMenuSurface();
+	Sprite *_stjrMenuSprite = nullptr;   ///< the title/menu full-screen sprite
+	Bitmap *_stjrMenuBitmap = nullptr;   ///< the title/menu bitmap (owned)
+
+	// --- STJR right-click verb menu (the DOS game's context menu) ---
+	// The DOS game's right-click opens a verb menu (look/talk/use/get/walk per
+	// the EXE verb table @0x2a31e). The player picks a verb, then left-clicks a
+	// target to apply it. _stjrPendingVerb holds the selected verb (or 0 = none).
+	int _stjrPendingVerb = 0;            ///< verb selected from the right-click menu
+	// Load (cached) the pictorial icon for a verb (0=look..4=walk), or null.
+	Bitmap *stjrVerbIcon(int index);
+	void stjrDrawVerbMenu(int selectedIndex);
+	// Show the right-click verb menu (modal). Returns the chosen verb
+	// (ACTION_WALK..ACTION_TALK) or 0 if cancelled.
+	int stjrShowVerbMenu();
 };
 
 // Static function

@@ -24,6 +24,7 @@
 
 #include "startrek/soundeffects.h"
 #include "startrek/startrek.h"
+#include "startrek/vccsoundbank.h"
 
 #include "audio/midiparser.h"
 #include "audio/mididrv.h"
@@ -66,6 +67,7 @@ public:
 	void playMidiMusicTracks(MidiTracks startTrack, MidiLoopType loopType = kLoopTypeNone);
 	void playVoc(const Common::String &baseSoundName);
 	void playSpeech(const Common::String &basename);
+	bool isVccAvailable() const { return _vccAvailable; }
 	void stopAllVocSounds();
 	void stopPlayingSpeech();
 	void playSoundEffectIndex(SoundEffects index);
@@ -75,9 +77,21 @@ public:
 	void toggleSfx();
 	void checkLoopMusic();
 
+	// STJR room ambience: plays the room's BACKSND.VCC loop clip (e.g. NOMA0NRM
+	// for noman0) in a dedicated looping handle. Pass an empty name to stop it.
+	void playRoomAmbience(const Common::String &roomName);
+	void stopRoomAmbience();
+
+	// STJR background music. The .AD files in the data/episode archives are XMI
+	// (extended MIDI) — the same format ST2's .AD music uses — so they load via the
+	// existing loadPCMusicFile() (.AD) path and play through the XMI MidiParser.
+	// 'base' is the stem, e.g. "title", "trek2", "fedg". Empty stops the music.
+	void playSTJRMusic(const Common::String &base);
+
 private:
 	StarTrekEngine *_vm;
 	Audio::SoundHandle *_soundHandle;
+	Audio::SoundHandle _ambienceHandle;  // dedicated handle for room ambience loop
 
 	void loadPCMusicFile(const Common::String &baseSoundName);
 	void clearMidiSlot(int slot);
@@ -90,11 +104,16 @@ private:
 	byte *_loadedSoundData;
 	int _loadedSoundDataSize;
 	uint32 _midiDevice;
+	bool _ambiencePlaying;
 
 	// VOC-related variables
 	Audio::SoundHandle _sfxHandles[MAX_SFX_PLAYING];
 	Audio::SoundHandle _speechHandle;
 	bool _playingSpeech;
+
+	// ACMP .VCC speech/sfx bank (STJR). Set if any VCC clips are available.
+	VccSoundBank *_vccBank;
+	bool _vccAvailable;
 
 public:
 	Common::String _loopingAudioName;

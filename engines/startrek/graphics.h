@@ -81,6 +81,9 @@ public:
 	void loadPri(const Common::String &priFile);
 	void clearPri();
 	void setPri(byte val);
+	// Set the priority buffer from a pre-loaded buffer (used by the synthesized
+	// Enterprise bridge room, which loads BRIDGE.PRI from the data archive).
+	void setPriFromBuffer(const byte *buf);
 	byte getPriValue(int x, int y);
 
 	Common::Point getMousePos();
@@ -124,6 +127,15 @@ public:
 	 */
 	void forceDrawAllSprites(bool updateScreenFlag = true);
 	/**
+	 * Force a full-screen redraw: blit the entire _backgroundImage to the screen
+	 * (then re-draw all sprites on top). Unlike forceDrawAllSprites, which only
+	 * repaints sprite dirty-rects (and does nothing when no sprites exist), this
+	 * guarantees the whole screen is refreshed. Use this after removing a
+	 * full-screen overlay (e.g. the verb menu) so the room underneath is visible
+	 * again instead of the screen going black.
+	 */
+	void forceFullRedraw();
+	/**
 	 * Flushes the screen. Usually called by "drawAllSprites".
 	 */
 	void updateScreen();
@@ -136,6 +148,8 @@ public:
 	}
 
 	void addSprite(Sprite *sprite);
+	///< Remove all sprites from the sprite list (e.g. when loading a new room).
+	void clearSprites();
 	void delSprite(Sprite *sprite);
 
 	// Save/load the current state of sprites. Can only push once for now.
@@ -147,6 +161,14 @@ public:
 	void copyBackgroundScreen();
 	void loadEGAData(const char *egaFile);
 	void drawBackgroundImage(const char *filename);
+	// Load an STJR BGD (built-in 24-bit palette) into _backgroundImage so the ST25
+	// sprite pipeline can composite actors on top of it.
+	void loadBGDAsBackground(const Common::String &name);
+	// Create a blank (color `c`) full-screen background image so the sprite
+	// pipeline has a valid _backgroundImage to composite against. Used by the
+	// title screen / main menu, which are shown before any room background is
+	// loaded (drawAllSprites dereferences _backgroundImage->pixels).
+	void setBlankBackground(byte c = 0);
 
 public:
 	Font *_font;

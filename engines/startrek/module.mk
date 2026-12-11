@@ -1,6 +1,7 @@
 MODULE := engines/startrek
 
 MODULE_OBJS = \
+	acmp_decoder.o \
 	actors.o \
 	awaymission.o \
 	bitmap.o \
@@ -22,8 +23,18 @@ MODULE_OBJS = \
 	space.o \
 	sprite.o \
 	startrek.o \
+	stjr86.o \
+	stjr86kern.o \
+	stjr86vga.o \
+	stjr86kbd.o \
+	stjr86pit.o \
+	stjr86emu.o \
+	stjr86engine.o \
+	stjr_bytecode.o \
+	stjr_room.o \
 	text.o \
 	textbox.o \
+	vccsoundbank.o \
 	rooms/demon0.o \
 	rooms/demon1.o \
 	rooms/demon2.o \

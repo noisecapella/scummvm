@@ -21,6 +21,7 @@
 
 #include "startrek/resource.h"
 #include "startrek/sound.h"
+#include "startrek/vccsoundbank.h"
 
 #include "common/file.h"
 #include "common/macresman.h"
@@ -65,6 +66,7 @@ Sound::Sound(StarTrekEngine *vm) : _vm(vm) {
 	}
 
 	_soundHandle = new Audio::SoundHandle();
+	_ambiencePlaying = false;
 	_loadedSoundData = nullptr;
 	_loadedSoundDataSize = 0;
 
@@ -72,10 +74,17 @@ Sound::Sound(StarTrekEngine *vm) : _vm(vm) {
 		_midiSlotList.push_back(&_midiSlots[i]);
 	}
 
+	// STJR voices/sfx live in ACMP-compressed .VCC containers. Index them if
+	// present; they let us play audio even without the classic voc/ dump.
+	_vccBank = new VccSoundBank();
+	_vccAvailable = _vccBank->init() > 0;
+	if (_vccAvailable)
+		debug("VccSoundBank: %d ACMP clips available", _vccBank->clipCount());
+
 	if (!(_vm->getFeatures() & GF_CDROM))
 		_vm->_sfxWorking = false;
-	else if (!SearchMan.hasFile("voc/speech.mrk")) {
-		warning("Couldn't find 'voc/speech.mrk'. The 'trekcd/voc/' directory should be dumped from the CD. Continuing without CD audio");
+	else if (!SearchMan.hasFile("voc/speech.mrk") && !_vccAvailable) {
+		warning("Couldn't find 'voc/speech.mrk' or any .VCC files. The 'trekcd/voc/' directory or the VCC containers should be available. Continuing without CD audio");
 		_vm->_sfxWorking = false;
 	}
 
@@ -83,11 +92,26 @@ Sound::Sound(StarTrekEngine *vm) : _vm(vm) {
 }
 
 Sound::~Sound() {
-	for (int i = 0; i < NUM_MIDI_SLOTS; i++)
+	// Teardown order matters here. The ADLlib OPL is driven from the mixer's
+	// audio thread, which calls midiDriverCallback() -> midiParser->onTimer().
+	// MixerImpl::stopHandle() (called via _midiDriver->close() -> OPL::stop())
+	// deletes the OPL channel while holding the mixer mutex; mixCallback() holds
+	// that same mutex for its whole run (including the onTimer() call). So by the
+	// time close() returns, no onTimer() can be in flight on the audio thread.
+	// Deleting the parsers *first* (the old order) let the audio thread dereference
+	// a freed midiParser during quit (Escape) -> segfault. Close the driver first.
+	if (_midiDriver) {
+		_midiDriver->setTimerCallback(nullptr, nullptr);
+		_midiDriver->close();
+	}
+	for (int i = 0; i < NUM_MIDI_SLOTS; i++) {
 		delete _midiSlots[i].midiParser;
+		_midiSlots[i].midiParser = nullptr;
+	}
 	delete _midiDriver;
 	delete _soundHandle;
 	delete[] _loadedSoundData;
+	delete _vccBank;
 }
 
 
@@ -213,27 +237,41 @@ void Sound::playVoc(const Common::String &baseSoundName) {
 		sub_2aaa3();
 	*/
 
+	// Prefer the classic voc/ dump if present; otherwise fall back to the ACMP
+	// .VCC bank (STJR). This lets sound effects play from the CD image alone.
+	Common::Path soundName = Common::Path("voc/sfx/").appendComponent(baseSoundName + ".voc");
+	Common::SeekableReadStream *readStream = SearchMan.createReadStreamForMember(soundName);
+
 	for (int i = 0; i < MAX_SFX_PLAYING; i++) {
 		if (_vm->_system->getMixer()->isSoundHandleActive(_sfxHandles[i]))
 			continue;
 
-		Common::Path soundName = Common::Path("voc/sfx/").appendComponent(baseSoundName + ".voc");
-		Common::SeekableReadStream *readStream = SearchMan.createReadStreamForMember(soundName);
-		if (readStream == nullptr)
-			error("Couldn't open '%s'", soundName.toString().c_str());
+		Audio::AudioStream *audioStream = nullptr;
 
-		debugC(5, kDebugSound, "Playing sound effect '%s'", soundName.toString().c_str());
+		if (readStream != nullptr) {
+			debugC(5, kDebugSound, "Playing sound effect '%s'", soundName.toString().c_str());
+			Audio::RewindableAudioStream *srcStream = Audio::makeVOCStream(readStream, Audio::FLAG_UNSIGNED, DisposeAfterUse::YES);
+			if (loop)
+				audioStream = new Audio::LoopingAudioStream(srcStream, 0, DisposeAfterUse::YES);
+			else
+				audioStream = srcStream;
+		} else if (_vccAvailable && _vccBank->hasClip(baseSoundName)) {
+			debugC(5, kDebugSound, "Playing VCC sound effect '%s'", baseSoundName.c_str());
+			audioStream = _vccBank->makeStream(baseSoundName);
+		}
 
-		Audio::RewindableAudioStream *srcStream = Audio::makeVOCStream(readStream, Audio::FLAG_UNSIGNED, DisposeAfterUse::YES);
-		Audio::AudioStream *audioStream;
-		if (loop)
-			audioStream = new Audio::LoopingAudioStream(srcStream, 0, DisposeAfterUse::YES);
-		else
-			audioStream = srcStream;
+		if (audioStream == nullptr) {
+			debugC(3, kDebugSound, "No source for sound effect '%s'", baseSoundName.c_str());
+			delete readStream;
+			continue;
+		}
+
+		delete readStream;
 		_vm->_system->getMixer()->playStream(Audio::Mixer::kSFXSoundType, &_sfxHandles[i], audioStream);
 		return;
 	}
 
+	delete readStream;
 	debugC(3, kDebugSound, "No sound slot to play '%s'", baseSoundName.c_str());
 }
 
@@ -248,10 +286,16 @@ void Sound::playSpeech(const Common::String &basename) {
 		Common::Path filename = Common::Path("voc/").append(Common::Path(tok.nextToken() + ".voc", '\\'));
 		debugC(5, kDebugSound, "Playing speech '%s'", filename.toString().c_str());
 		Common::SeekableReadStream *readStream = SearchMan.createReadStreamForMember(filename);
-		if (readStream == nullptr)
-			error("Couldn't open '%s'", filename.toString().c_str());
+		Audio::AudioStream *audioStream = nullptr;
+		if (readStream != nullptr) {
+			debugC(5, kDebugSound, "Playing speech '%s'", filename.toString().c_str());
+			audioStream = Audio::makeVOCStream(readStream, Audio::FLAG_UNSIGNED, DisposeAfterUse::YES);
+			delete readStream;
+		} else if (_vccAvailable && _vccBank->hasClip(basename)) {
+			debugC(5, kDebugSound, "Playing VCC speech '%s'", basename.c_str());
+			audioStream = _vccBank->makeStream(basename);
+		}
 
-		Audio::AudioStream *audioStream = Audio::makeVOCStream(readStream, Audio::FLAG_UNSIGNED, DisposeAfterUse::YES);
 		if (audioStream != nullptr) {
 			if (audioQueue == nullptr)
 				audioQueue = Audio::makeQueuingAudioStream(audioStream->getRate(), audioStream->isStereo());
@@ -294,10 +338,12 @@ void Sound::playSoundEffectIndex(SoundEffects index) {
 			playVoc("STDOOR1");
 			break;
 		case kSfxPhaser:
-			playVoc("PHASSHOT");
+			playVoc("ENTPHASR");
 			break;
 		case kSfxButton:
-			playMidiTrack(MIDITRACK_SFX_BUTTON);
+			// STJR has no MIDI SFX data (playMidiTrack would assert); use the VCC
+			// beep clip instead. playVoc falls back to the VCC bank.
+			playVoc("FBEEPS");
 			break;
 		case kSfxTransporterDematerialize:
 			playVoc("TRANSDEM");
@@ -309,16 +355,18 @@ void Sound::playSoundEffectIndex(SoundEffects index) {
 			playVoc("TRANSENE");
 			break;
 		case kSfxSelection:
-			playMidiTrack(MIDITRACK_SFX_BUTTON);
+			// Menu navigation/selection blip. STJR has no MIDI SFX data, so use
+			// the VCC beep clip (playVoc falls back to the VCC bank).
+			playVoc("FBEEPS");
 			break;
 		case kSfxHailing:
 			playVoc("HAILING");
 			break;
 		case kSfxPhaser2:
-			playVoc("PHASSHOT");
+			playVoc("SCOTPHAS");
 			break;
 		case kSfxPhotonTorpedoes:
-			playVoc("PHOTSHOT");
+			playVoc("SCOTTORP");
 			break;
 		case kSfxShieldHit:
 			playVoc("HITSHIEL");
@@ -330,7 +378,7 @@ void Sound::playSoundEffectIndex(SoundEffects index) {
 			playVoc("REDALERT");
 			break;
 		case kSfxWarp:
-			playVoc("WARP");
+			playVoc("WARP1");
 			break;
 		default:
 			debugC(kDebugSound, 6, "Unmapped sound 0x%x", index);
@@ -380,6 +428,106 @@ void Sound::setSfxEnabled(bool enable) {
 void Sound::checkLoopMusic() {
 	// TODO
 	// It might be better to get rid of this altogether and deal with it in callbacks...
+}
+
+// Map a STJR room name (e.g. "noman0", "fed10") to its BACKSND.VCC ambience
+// clip. The clips are named <EP><room><suffix>, e.g. NOMA0NRM (noman0 "normal"),
+// NOMA2 (noman2), FED00 (fed0). Returns an empty string if the room has no known
+// ambience (the caller then plays nothing rather than the wrong loop).
+static Common::String stjrRoomAmbienceClip(const Common::String &roomName) {
+	Common::String r = roomName;
+	r.toLowercase();
+
+	// NOMAN (Gothos) episode
+	if (r == "noman0")   return "NOMA0NRM";
+	if (r == "noman2")   return "NOMA2";
+	if (r == "noman10")  return "NOMA10NV";
+
+	// FED (Enterprise/station) episode
+	if (r == "fed0")     return "FED00";
+	if (r == "fed2")     return "FED02";
+	if (r == "fed4")     return "FED4V2";
+	if (r == "fed10")    return "FED10";
+	if (r == "fed12")    return "FED12";
+	if (r == "fed3c")    return "FED3";
+
+	// LIGHT episode
+	if (r == "light0")   return "LIGHT1";
+
+	// MADNESS episode
+	if (r == "madness0") return "MAD0";
+
+	// METH episode
+	if (r == "meth0")    return "METH0";
+
+	// SENTINEL episode
+	if (r == "sentnl0")  return "SENT0V2";
+
+	// VOIDS episode
+	if (r == "voids0")   return "VOIDS0";
+	if (r == "voids2")   return "VOIDS2";
+	if (r == "voids10")  return "VOIDS10";
+
+	// SCOTTY episode (no dedicated ambience clips found; fall back to none)
+
+	return "";
+}
+
+void Sound::playRoomAmbience(const Common::String &roomName) {
+	// Stop any previous ambience first.
+	stopRoomAmbience();
+
+	if (!_vm->_sfxEnabled || !_vm->_sfxWorking)
+		return;
+	if (!(_vm->getFeatures() & GF_CDROM))
+		return;
+	if (!_vccAvailable)
+		return;
+
+	Common::String clip = stjrRoomAmbienceClip(roomName);
+	if (clip.empty() || !_vccBank->hasClip(clip)) {
+		debugC(3, kDebugSound, "No room ambience for '%s'", roomName.c_str());
+		return;
+	}
+
+	debugC(4, kDebugSound, "Playing room ambience '%s' for '%s'", clip.c_str(), roomName.c_str());
+
+	Audio::RewindableAudioStream *stream = _vccBank->makeStream(clip);
+	if (!stream) {
+		debugC(3, kDebugSound, "Failed to decode ambience clip '%s'", clip.c_str());
+		return;
+	}
+
+	// Loop the ambience indefinitely (the original loops room background sounds).
+	Audio::AudioStream *looping = new Audio::LoopingAudioStream(stream, 0, DisposeAfterUse::YES);
+	_vm->_system->getMixer()->playStream(Audio::Mixer::kSFXSoundType, &_ambienceHandle, looping);
+	_ambiencePlaying = true;
+}
+
+void Sound::stopRoomAmbience() {
+	if (_ambiencePlaying) {
+		_vm->_system->getMixer()->stopHandle(_ambienceHandle);
+		_ambiencePlaying = false;
+	}
+}
+
+void Sound::playSTJRMusic(const Common::String &base) {
+	// Stop any current STJR music.
+	clearAllMidiSlots();
+	if (base.empty())
+		return;
+
+	// loadPCMusicFile loads the .AD (XMI) file into _loadedSoundData for the
+	// ADLIB/OPL device (the default). It is a no-op if the file is missing.
+	loadMusicFile(base);
+
+	if (!_loadedSoundData || _loadedSoundDataSize == 0) {
+		debugC(3, kDebugSound, "STJR music '%s.AD' not found", base.c_str());
+		return;
+	}
+	// Play track 0, looping (the original loops the room/bridge music).
+	playMidiMusicTracks(MIDITRACK_0, kLoopTypeRepeat);
+	debugC(4, kDebugSound, "STJR: playing background music '%s' (loop, %d bytes)", base.c_str(), (int)_loadedSoundDataSize);
 }
 
 
@@ -437,8 +585,13 @@ void Sound::clearMidiSlot(int slot) {
 // Static callback method
 void Sound::midiDriverCallback(void *data) {
 	Sound *s = (Sound *)data;
-	for (int i = 0; i < NUM_MIDI_SLOTS; i++)
-		s->_midiSlots[i].midiParser->onTimer();
+	for (int i = 0; i < NUM_MIDI_SLOTS; i++) {
+		// Guard against the parser being torn down during shutdown. The driver
+		// is closed before the parsers are deleted (see ~Sound), but this makes
+		// the callback robust if the timer ever fires in a teardown window.
+		if (s->_midiSlots[i].midiParser)
+			s->_midiSlots[i].midiParser->onTimer();
+	}
 
 	// TODO: put this somewhere other than the midi callback...
 	if (s->_playingSpeech && !s->_vm->_system->getMixer()->isSoundHandleActive(s->_speechHandle)) {

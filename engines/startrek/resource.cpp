@@ -48,21 +48,78 @@ Resource::~Resource() {
 }
 
 void Resource::readIndexFile() {
-	Common::SeekableReadStream *indexFile;
-
+	// Load the main archive. Amiga names its main archive "data000"/"data.000";
+	// Mac uses the resource fork; DOS (and ST25/STJR) use "data".
 	if (_platform == Common::kPlatformAmiga) {
-		indexFile = SearchMan.createReadStreamForMember("data000.dir");
+		Archive a;
+		a.dirName = "data000.dir";
+		a.dataName = "data.000";
+		a.runName = "data.run";
+		readArchiveIndex(a);
+		_archives.push_back(a);
 	} else if (_platform == Common::kPlatformMacintosh) {
-		indexFile = _macResFork->getResource("Directory");
+		Archive a;
+		a.dataName = "__mac__"; // sentinel: use the resource/data fork
+		readArchiveIndexMac(a);
+		_archives.push_back(a);
 	} else {
-		indexFile = SearchMan.createReadStreamForMember("data.dir");
+		loadArchive("data");
+	}
+}
+
+void Resource::loadArchive(const Common::String &baseName) {
+	Archive a(baseName);
+	readArchiveIndex(a);
+	_archives.push_back(a);
+}
+
+int Resource::findArchive(const Common::String &baseName) const {
+	int idx = 0;
+	for (Common::List<Archive>::const_iterator i = _archives.begin(), end = _archives.end(); i != end; ++i, ++idx) {
+		if (i->dataName == baseName + ".001")
+			return idx;
+	}
+	return -1;
+}
+
+const Archive &Resource::archiveAt(int id) const {
+	int idx = 0;
+	for (Common::List<Archive>::const_iterator i = _archives.begin(), end = _archives.end(); i != end; ++i, ++idx) {
+		if (idx == id)
+			return *i;
+	}
+	error("Resource::archiveAt: archive %d out of range", id);
+}
+
+void Resource::readArchiveIndex(Archive &archive) {
+	Common::SeekableReadStream *indexFile = SearchMan.createReadStreamForMember(Common::Path(archive.dirName));
+	if (!indexFile)
+		error("Could not open directory file '%s'", archive.dirName.c_str());
+
+	int archiveId = _archives.size();
+	while (!indexFile->eos() && !indexFile->err()) {
+		ResourceIndex entry = getIndexEntry(indexFile);
+		if (!entry.fileName.empty()) {
+			entry.archiveId = archiveId;
+			_resources.push_back(entry);
+		}
 	}
 
+	delete indexFile;
+}
+
+void Resource::readArchiveIndexMac(Archive &archive) {
+	Common::SeekableReadStream *indexFile = _macResFork->getResource("Directory");
 	if (!indexFile)
 		error("Could not open directory file");
 
+	int archiveId = _archives.size();
 	while (!indexFile->eos() && !indexFile->err()) {
-		_resources.push_back(getIndexEntry(indexFile));
+		ResourceIndex entry = getIndexEntry(indexFile);
+		if (!entry.fileName.empty()) {
+			entry.archiveId = archiveId;
+			_resources.push_back(entry);
+		}
 	}
 
 	delete indexFile;
@@ -174,7 +231,7 @@ Common::MemoryReadStreamEndian *Resource::loadSequentialFile(Common::String file
 	}
 }
 
-uint32 Resource::getSequentialFileOffset(uint32 offset, int fileIndex) {
+uint32 Resource::getSequentialFileOffset(uint32 offset, int fileIndex, int archiveId) {
 	Common::SeekableReadStream *dataRunFile;
 
 	if (_platform == Common::kPlatformAmiga) {
@@ -183,7 +240,7 @@ uint32 Resource::getSequentialFileOffset(uint32 offset, int fileIndex) {
 	} else if (_platform == Common::kPlatformMacintosh) {
 		dataRunFile = _macResFork->getResource("Runs");
 	} else {
-		dataRunFile = SearchMan.createReadStreamForMember("data.run");
+		dataRunFile = SearchMan.createReadStreamForMember(Common::Path(archiveAt(archiveId).runName));
 	}
 
 	if (!dataRunFile)
@@ -241,19 +298,18 @@ Common::MemoryReadStreamEndian *Resource::loadFile(Common::String filename, int 
 
 	Common::SeekableReadStream *dataFile = 0;
 
-	if (_platform == Common::kPlatformAmiga) {
-		dataFile = SearchMan.createReadStreamForMember("data.000");
-	} else if (_platform == Common::kPlatformMacintosh) {
+	const Archive &archive = archiveAt(index.archiveId);
+	if (_platform == Common::kPlatformMacintosh) {
 		dataFile = Common::MacResManager::openFileOrDataFork("Star Trek Data");
 	} else {
-		dataFile = SearchMan.createReadStreamForMember("data.001");
+		dataFile = SearchMan.createReadStreamForMember(Common::Path(archive.dataName));
 	}
 
 	if (!dataFile)
-		error("Could not open data file");
+		error("Could not open data file '%s'", archive.dataName.c_str());
 
 	if (index.fileCount != 1)
-		index.indexOffset = getSequentialFileOffset(index.indexOffset, fileIndex);
+		index.indexOffset = getSequentialFileOffset(index.indexOffset, fileIndex, index.archiveId);
 	dataFile->seek(index.indexOffset);
 
 	Common::SeekableReadStream *stream;

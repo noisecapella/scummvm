@@ -79,6 +79,37 @@ int StarTrekEngine::loadActorAnim(int actorIndex, const Common::String &animName
 	return actorIndex;
 }
 
+int StarTrekEngine::addStaticActor(int actorIndex, const Common::String &bmpName, int16 x, int16 y, Fixed8 scale, int16 offset) {
+	Actor *actor = &_actorList[actorIndex];
+
+	if (actor->spriteDrawn)
+		releaseAnim(actor);
+
+	actor->animType = 0; // same as standing anims, but never advances (see frameToStartNextAnim)
+	actor->frameToStartNextAnim = 0xFFFFFFFFu; // updateActorAnimations() never triggers
+	actor->pos.x = x;
+	actor->pos.y = y;
+	actor->scale = scale;
+	actor->bitmapFilename = bmpName;
+
+	Sprite *sprite = &actor->sprite;
+	_gfx->addSprite(sprite);
+
+	actor->bitmapFilename.trim();
+	sprite->setBitmap(loadAnimationFrame(bmpName, scale));
+	sprite->pos.x = offset + x;
+	sprite->pos.y = offset + y;
+	sprite->drawPriority = _gfx->getPriValue(0, offset + y);
+	sprite->bitmapChanged = true;
+	sprite->isOnScreen = true;
+
+	actor->spriteDrawn = 1;
+	actor->triggerActionWhenAnimFinished = false;
+	actor->finishedAnimActionParam = 0;
+
+	return actorIndex;
+}
+
 void StarTrekEngine::loadBanFile(const Common::String &name) {
 	debugC(kDebugGeneral, 7, "Load BAN file: %s.ban", name.c_str());
 	for (int i = 0; i < MAX_BAN_FILES; i++) {
@@ -726,6 +757,16 @@ int StarTrekEngine::findObjectAt(int x, int y) {
 Bitmap *StarTrekEngine::loadAnimationFrame(const Common::String &filename, Fixed8 scale) {
 	Bitmap *bitmapToReturn = nullptr;
 	bool isDemo = getFeatures() & GF_DEMO;
+
+	// STJR uses distinct per-character sprites (e.g. KSTNDE00, SSTNDS00) and ships no
+	// .xor face files, so the ST25 McCoy-copy + .xor mechanism below must be skipped:
+	// load the character's own bitmap directly.
+	if (getGameType() == GType_STJR) {
+		bitmapToReturn = new Bitmap(_resource->loadBitmapFile(filename));
+		if (scale != 1.0)
+			bitmapToReturn = scaleBitmap(bitmapToReturn, scale);
+		return bitmapToReturn;
+	}
 
 	char basename[5];
 	strncpy(basename, filename.c_str() + 1, 4);
