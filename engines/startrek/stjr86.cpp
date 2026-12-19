@@ -71,6 +71,7 @@ uint32_t g_watchWval = 0xFFFFFFFF;
 uint32_t g_watchWvalLo = 0, g_watchWvalHi = 0;
 static uint32_t g_watchWvalHits = 0;
 uint64_t g_watchWrtCalls = 0;
+uint64_t g_portReads = 0;
 // Ring of the LAST writes into the STJR86_WWATCH window: the first hits are usually
 // the legitimate load, and the interesting one is whoever clobbers it afterwards.
 WWatchHit g_watchWrtRing[WWATCH_RING];
@@ -147,10 +148,12 @@ void Stjr86Cpu::writeMem32(uint32_t addr, uint32_t v) {
 }
 
 uint8_t Stjr86Cpu::inPort8(uint16_t port) {
+	g_portReads++;
 	if (portHook) return portHook(port, 0, false, *this);
 	return 0;
 }
 uint16_t Stjr86Cpu::inPort16(uint16_t port) {
+	g_portReads++;
 	if (portHook) {
 		uint16_t lo = portHook(port, 0, false, *this);
 		uint16_t hi = portHook((uint16_t)(port + 1), 0, false, *this);

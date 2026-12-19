@@ -78,12 +78,17 @@ namespace Startrek {
 // We advance vga.hostMs proportionally within each frame so the retrace bit
 // at 0x3DA toggles at the right virtual times.
 static const double   FRAME_MS         = 1000.0 / 60.0;
-// Instructions executed per virtual frame.  A real 486 does far more than this
-// per 16.6ms; too low a value starves the guest of CPU work so its animation and
-// MIDI sequencer run slower than real time (sluggish game + drawn-out music).
-// Tunable via STJR86_INSTR; the frame loop also logs effective fps so we can tell
-// whether we are budget-bound (raise this) or interpreter-bound (fps stays low).
-static int g_instrPerFrame = 50000;
+// Per-frame instruction CAP (and the VGA host-clock scale).  The frame loop
+// runs the guest in slices until it parks on the next tick, so this is a ceiling,
+// not a budget: a real 486 does far more than 50000 instructions per 16.6ms, and
+// the old fixed 50000 starved the guest when sound was on (the music driver
+// needed more per tick, so animation and the sequencer ran slow).  Tunable via
+// STJR86_INSTR; the frame loop also logs effective fps and instr/frame.
+static int g_instrPerFrame = 300000;
+// VGA host-clock scale: instructions executed per FRAME_MS of retrace time.
+// Kept independent of the cap so the 0x3DA retrace bit still toggles at the
+// right virtual rate when the guest runs far less (or more) than the cap.
+static const int kVgaInstrPerFrame = 150000;
 
 // --- STJR86_STALL=1 ------------------------------------------------------------
 // Stall diagnostic.  When the guest goes quiet (black screen after the intro movie,
@@ -600,11 +605,19 @@ static void hostKey(Stjr86Cpu &cpu, Stjr86Kernel &kern, Common::KeyCode kc, bool
 	stjrInjectIrq(cpu, 0x09);
 }
 
-// Run the CPU for one virtual frame, advancing hostMs proportionally.
-// Returns false if the CPU halted or hit an unsupported opcode.
-static bool runOneFrame(Stjr86Cpu &cpu, Stjr86Kernel &kern,
-                        double frameStartMs) {
-	for (int i = 0; i < g_instrPerFrame; i++) {
+// Run up to maxInstr instructions, advancing the VGA host clock proportionally
+// to the frame's running instruction total (same g_instrPerFrame scale as before;
+// the retrace status wraps, so overshoot past FRAME_MS is harmless).  Tracks the
+// span of linear IPs executed so the frame loop can tell a busy-wait loop (a
+// handful of bytes, e.g. polling the BIOS tick counter at 0x46C) from real work.
+// Returns the number of instructions executed; *stopped is set if the CPU halted
+// (HLT) or hit an unsupported opcode before maxInstr was reached.
+static int runSlice(Stjr86Cpu &cpu, Stjr86Kernel &kern, double frameStartMs,
+                    uint64_t &frameExecuted, int maxInstr,
+                    uint32_t &ipMin, uint32_t &ipMax, bool *stopped) {
+	ipMin = 0xFFFFFFFFu; ipMax = 0;
+	int n = 0;
+	for (; n < maxInstr; n++) {
 		// ROM callback intercept: when the program FAR-CALLs a BIOS handler
 		// address in CS=0xF000 (e.g. vec 8's IVT target at F000:FEA5), the
 		// stub bytes would execute as zeros. Dispatch the C++ handler and
@@ -632,18 +645,22 @@ static bool runOneFrame(Stjr86Cpu &cpu, Stjr86Kernel &kern,
 				continue;
 			}
 		}
-		if (g_stallDbg && (i & 0x3FF) == 0)
+		if (g_stallDbg && (n & 0x3FF) == 0)
 			g_ipHist[((uint32_t)cpu.r.cs << 16) | (uint16_t)cpu.ip]++, g_ipSamples++;
+		uint32_t la = ((uint32_t)cpu.r.cs << 4) + (uint16_t)cpu.ip;
+		if (la < ipMin) ipMin = la;
+		if (la > ipMax) ipMax = la;
 		if (!cpu.step()) {
-			g_instrExec += (uint64_t)i;
+			if (stopped) *stopped = true;
 			if (g_stallDbg && cpu.halted) g_haltCount++;
-			return false;
+			break;
 		}
-		double frac = (double)i / (double)g_instrPerFrame;
+		frameExecuted++;
+		double frac = (double)frameExecuted / (double)kVgaInstrPerFrame;
 		kern.vga().setHostMs(frameStartMs + frac * FRAME_MS);
 	}
-	g_instrExec += (uint64_t)g_instrPerFrame;
-	return true;
+	g_instrExec += (uint64_t)n;
+	return n;
 }
 
 // --- MPU-401 device model + MT-32 synth -------------------------------------
@@ -887,7 +904,10 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 	// gameplay, whether the game drives SB DMA, MPU-401 (MIDI), AdLib/OPL, PC speaker,
 	// or none (Redbook CD audio) - and whether our mixer is actually getting samples.
 	const bool aDbg = getenv("STJR86_AUDIO_DEBUG") != nullptr;
-	// STJR86_INSTR=<n> overrides the per-frame instruction budget (default 50000).
+	// STJR86_INSTR=<n> overrides the per-frame instruction cap (default 300000).
+	// The guest runs until it parks on the next tick, so this is a ceiling, not a
+	// budget; lowering it reintroduces starvation, raising it only helps if the
+	// wall-clock guard (14 ms) is not the binding constraint.
 	if (const char *e = getenv("STJR86_INSTR")) {
 		int v = 0; while (*e >= '0' && *e <= '9') { v = v * 10 + (*e - '0'); e++; }
 		if (v > 0) g_instrPerFrame = v;
@@ -895,7 +915,7 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 	g_stallDbg = getenv("STJR86_STALL") != nullptr;
 	if (g_stallDbg)
 		debug("STJR86: stall diagnostic ON (STJR86_STALL) - CS:IP hot spots + INT/kbd/VGA state every 3s");
-	debug("STJR86: per-frame instruction budget = %d (STJR86_INSTR)", g_instrPerFrame);
+	debug("STJR86: per-frame instruction cap = %d (STJR86_INSTR)", g_instrPerFrame);
 	// Determine the mixer's output rate so all our audio streams are fed at it.
 	{
 		Audio::Mixer *mix0 = g_system->getMixer();
@@ -1062,6 +1082,7 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 	uint32_t wallStartMs = g_system->getMillis();
 	double frameDeadlineMs = (double)wallStartMs;   // double: uint32 += 16.67 truncated to +16 (62.5fps pacing bug)
 	uint32_t frameCount = 0, fpsReportMs = wallStartMs;   // effective-fps diagnostics
+	uint64_t fpsReportInstr = 0;                            // g_instrExec snapshot for avg instr/frame
 	uint8_t palBuf[256 * 3];
 	uint32_t palHash = 0;
 	uint32_t fbHash = 0;
@@ -1146,10 +1167,14 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 		double frameStartMs = hostMs;
 		vga.beginFrame(frameStartMs);
 
+		// Advance virtual time one frame and count how many IRQ0s came due.
+		// They are delivered interleaved with the CPU run (one per slice, see
+		// below) so a guest that reprogrammed counter 0 faster than 60 Hz loses
+		// no ticks -- the old single drainIrq0() delivered at most one per frame.
+		uint64_t irqBefore = kern.pit().irq0Count;
 		kern.pitTick(FRAME_MS);
-		if (kern.pitIrqPending()) {
-			stjrInjectIrq(cpu, 0x08);   // also resumes a HLT idle loop (DOSBox)
-		}
+		uint64_t irqDue = kern.pit().irq0Count - irqBefore;
+		kern.pitIrqPending();   // clear the pending flag; delivery is count-based
 
 		// M6: drain SB DMA at the frame boundary; this also raises IRQ7 on DMA complete.
 		kern.sbAudioDrain((uint64_t)(frameStartMs + FRAME_MS));
@@ -1184,7 +1209,46 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 			}
 		}
 
-		if (!runOneFrame(cpu, kern, frameStartMs)) {
+		// Run the guest in slices until it parks or the per-frame caps bite.
+		// A fixed instruction budget starves the guest when sound is on: the
+		// music driver needs more instructions per tick than the budget, so the
+		// guest falls behind in work (sluggish game + drawn-out music) even
+		// though the tick rate itself is correct.  Instead, give the guest as
+		// much CPU as it needs per tick and stop early when it is waiting for
+		// the next tick: HLT, or a full slice inside a tiny IP window (a poll
+		// loop on the BIOS tick counter).  The frame then sleeps until the next
+		// deadline, so the wait costs no host CPU.  The instruction cap and
+		// the wall-clock guard bound the damage of a genuinely CPU-bound guest
+		// (host speed is then the limit, as it must be).
+		uint64_t frameExecuted = 0;
+		bool cpuStopped = false;
+		uint32_t frameWallStart = g_system->getMillis();
+		const int kSliceInstr = 2048;
+		const int kFrameCap = g_instrPerFrame;   // STJR86_INSTR overrides the cap
+		while (frameExecuted < (uint64_t)kFrameCap) {
+			if (irqDue > 0) { stjrInjectIrq(cpu, 0x08); irqDue--; }   // also resumes a HLT idle loop
+			int want = (int)std::min<uint64_t>((uint64_t)kSliceInstr, (uint64_t)kFrameCap - frameExecuted);
+			uint32_t ipMin, ipMax;
+			bool stopped = false;
+			uint64_t writesBefore = g_watchWrtCalls;
+			uint64_t readsBefore = g_portReads;
+			int ran = runSlice(cpu, kern, frameStartMs, frameExecuted, want, ipMin, ipMax, &stopped);
+			if (stopped) { cpuStopped = true; break; }
+			if (ran < want) break;   // safety: slice ended early for another reason
+			// Parked until the next tick: a full slice inside a tiny IP window
+			// that wrote nothing to memory AND read no ports is a memory poll
+			// (tick counter / input flag), whose condition the frame loop advances
+			// independently (pitTick, IRQ delivery), so parking is safe.  A work
+			// loop (memset, table fill) writes constantly and keeps running.
+			// Port polls are NOT parked: the VGA retrace bit is driven by hostMs,
+			// which only advances as instructions execute -- parking there would
+			// freeze the guest in a retrace wait forever (observed: boot stuck at
+			// 2048 instr/frame in an IN 0x3DA / TEST 08h loop).  Mis-detection is
+			// harmless: the guest pauses for one frame and resumes; it never hangs.
+			if (ipMax - ipMin <= 64 && g_watchWrtCalls == writesBefore && g_portReads == readsBefore) break;
+			if (g_system->getMillis() - frameWallStart >= 14) break;   // host-time guard
+		}
+		if (cpuStopped) {
 			// Distinguish a resumable HLT idle (IF set) from a real stop.  DOSBox keeps
 			// the machine running through HLT, waking it on the next IRQ; only exit when
 			// it is an unsupported opcode or a true halt (IF clear / keyboard-wait that no
@@ -1467,18 +1531,25 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 
 		g_system->updateScreen();
 
-		// Periodic effective-fps report: if this is well below 60 the guest is
-		// interpreter-bound (raising STJR86_INSTR will NOT help and may worsen it);
-		// if it is ~60 but the game still feels slow, the budget is too low (raise it).
+		// Periodic effective-fps report: fps well below 60 means the host cannot
+		// keep up (interpreter- or device-bound); avg instr/frame pinned at the
+		// cap means the guest is starving for CPU; well below the cap means the
+		// guest parks on ticks and the host is idle between frames.
 		frameCount++;
 		g_stallFrames++;
 		{
 			uint32_t fn = g_system->getMillis();
 			if (fn - fpsReportMs >= 3000) {
 				uint32_t el = fn - fpsReportMs;
-				debug("STJR86 perf: %u frames in %ums => %.1f fps (budget=%d)",
-				      frameCount, el, frameCount * 1000.0 / (el ? el : 1), g_instrPerFrame);
-				frameCount = 0; fpsReportMs = fn;
+				// Average instructions actually executed per frame: pinned at
+				// the cap means the guest is still starving (raise STJR86_INSTR
+				// or the wall-clock guard is the binding constraint); well below
+				// it means the guest parks on ticks and the host is idle.
+				uint64_t dInstr = g_instrExec - fpsReportInstr;
+				debug("STJR86 perf: %u frames in %ums => %.1f fps (cap=%d, avg %llu instr/frame)",
+				      frameCount, el, frameCount * 1000.0 / (el ? el : 1), g_instrPerFrame,
+				      (unsigned long long)(frameCount ? dInstr / frameCount : 0));
+				frameCount = 0; fpsReportMs = fn; fpsReportInstr = g_instrExec;
 			}
 		}
 

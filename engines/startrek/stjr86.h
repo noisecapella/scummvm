@@ -41,6 +41,7 @@ extern bool g_logWrites;
 extern uint32_t g_watchWrtAddr;
 #include <cstdint>
 extern uint64_t g_watchWrtCalls;   // total writeMem8/16 calls (diagnostic)
+extern uint64_t g_portReads;       // total inPort8/16 calls (frame loop: port polls are not parked)
 extern uint32_t g_watchWrtHits;
 
 // STJR86_IMGWATCH=1: flag every DOS read (INT 21h AH=3Fh) whose destination overlaps the
