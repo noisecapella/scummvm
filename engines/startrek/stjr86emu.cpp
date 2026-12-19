@@ -55,26 +55,16 @@
 #include "audio/softsynth/opl/dbopl.h"
 #endif
 
-// MT-32 (MT32Emu) synthesizer, driven by the game's MPU-401 (MIDI) output at
-// ports 0x330/0x331.  STJR selects its music driver from trek2.cfg; on builds
-// that select MT-32/MIDI (music=A001 / MT32MPU) the game drives the MPU-401; the
-// shared kernel's stub queues ACKs so the reset/ACK handshake completes (the SB
-// digital path depends on it) but swallows the MIDI data, so music is silent.
-// Here we model
-// the MPU-401 with DOSBox semantics (every command queues ACK 0xfe; status = 0x3f
-// when a reply is queued else 0xbf; UART-mode writes to 0x330 are raw MIDI, as is
-// intelligent-mode "send data" 0xd0-0xd7) and feed the resulting MIDI stream to
-// MT32Emu, mixing stereo output into a dedicated music stream.  Needs
-// MT32_CONTROL.ROM + MT32_PCM.ROM (or CM32L_*) on ScummVM's extra path, or set
-// STJR86_MT32_DIR.  TEMPORARILY DISABLED by default (SB-only audio bring-up);
-// set STJR86_MPU=1 to enable, STJR86_NOMPU=1 overrides.  Guarded so the build links when
-// MT32Emu is disabled.
-#ifdef USE_MT32EMU
-#include "audio/softsynth/mt32/c_interface/cpp_interface.h"
-#include "common/file.h"
-#include "common/archive.h"   // SearchMan
-#include <vector>
-#endif
+// MIDI music via the game's MPU-401 output at ports 0x330/0x331.  STJR selects
+// its music driver from trek2.cfg; on builds that select MT-32/MIDI
+// (music=A001 / MT32MPU) the game drives the MPU-401.  Here we model the
+// MPU-401 with DOSBox semantics (every command queues ACK 0xfe; status = 0x3f
+// when a reply is queued else 0xbf; UART-mode writes to 0x330 are raw MIDI, as
+// is intelligent-mode "send data" 0xd0-0xd7) and feed the resulting MIDI byte
+// stream through ScummVM's standard MidiDriver interface
+// (MidiDriver::detectDevice / createMidi / send), so the user's music_driver
+// selection, ROM lookup and synth rendering are handled by core audio code.
+#include "audio/mididrv.h"
 
 #include <cstdio>
 #include <vector>
@@ -662,38 +652,21 @@ static bool runOneFrame(Stjr86Cpu &cpu, Stjr86Kernel &kern,
 //   * UART mode        - every write to 0x330 is a raw MIDI byte.
 //   * send data (0xd#) - subsequent 0x330 writes are MIDI message bytes.
 // Command writes (0x331) always queue an ACK (0xfe) so the driver's reset poll
-// terminates.  The MIDI bytes are buffered and fed to MT32Emu once per frame.
-#ifdef USE_MT32EMU
+// terminates.  The MIDI bytes are buffered and fed to the MidiDriver once
+// per frame (see the MPU-401 init block in bootAndRun).
 static FILE *g_mpuLog = nullptr;   // STJR86_MPU_LOG=/abs/path.txt raw 0x330/0x331 protocol trace
 static FILE *g_sbRateLog = nullptr;   // STJR86_SB_RATE_LOG=/abs/path.txt SB DMA mode/rate trace
 static const bool g_fakeMusic = getenv("STJR86_FAKE") != nullptr;   // synthetic queue-path self-test
 
 // The game emits General MIDI over the MPU-401 (it sends SC-55 + XG init and
-// General MIDI program numbers, and writes no OPL).  The bundled MT-32 emulator
-// has no GM mode, so feeding GM program numbers straight to it selects MT-32
-// patch #N directly - e.g. GM 41 (Viola) lands on MT-32 "Ice Rain" (noise) and
-// GM 3 (Honky-tonk Pno) on "AcouMidTom" (a tom-tom drum) - which is the buzzing,
-// wrong-instrument music.  The real MT-32 has a General MIDI mode that remaps
-// each GM program to the MT-32 patch that best matches it; this table is that
-// remap (derived by inverting ScummVM's MT-32->GM table, with hand-picked
-// fallbacks for the few GM programs it does not cover).  Program-change data
-// bytes are rewritten through it before reaching the synth.  Set STJR86_GMMAP=0
-// to feed the raw GM numbers straight through (reproduces the old behaviour).
-static bool g_gmmap = true;
-static const uint8_t kGmToMt32[128] = {
-	  0,   1,   0,   7,   3,   4,  16,  19,  22, 101,  22,  97, 104, 103, 102,  99,
-	  8,   9,  10,  12,  14,  15,  87,  15,  59,  60,  61,  62,  61,  61,  61,  59,
-	 64,  65,  66,  70,  68,  69,  28,  29,  52,  52,  54,  56,  48,  51,  57, 112,
-	 48,  50,  48,  48,  34,  34,  34, 122,  88,  90,  94,  92,  92,  95,  24,  25,
-	 78,  79,  80,  81,  42,  85,  86,  82,  74,  72,  76,  77, 110, 107, 108,  47,
-	 47,  99,  47,  61,  34,  39,  44,  43,  32,  33,  32,  37,  37,  41,  36, 126,
-	 37,  36,  35,  37,  44,  41,  59,  45,  63,  22,  76, 105,  84, 101, 112, 106,
-	121,  48, 115, 115, 117, 113, 116,  37, 124, 111,  37, 124, 123, 101, 126, 127
-};
-
+// General MIDI program numbers, and writes no OPL).  When the selected driver
+// is an MT-32, GM program numbers fed straight through select MT-32 patch #N
+// directly (e.g. GM 41 lands on "Ice Rain"), so program-change data bytes are
+// rewritten through MidiDriver::_gmToMt32 before reaching the driver -- the
+// same remap other engines use.  Entries above 127 (unmapped drum kits) are
+// left untouched.
 struct StjrMpu401 {
-	MT32Emu::Service svc;
-	bool opened = false;
+	bool gmToMt32 = false;      // selected driver is MT-32: remap GM programs
 	bool uart = false;          // DOSBox default: reset leaves intelligent off; 0x3f -> UART
 	uint8_t commandByte = 0;    // 0xe# intelligent command awaiting one data byte
 	bool wsd = false;           // intelligent "send data" (0xd0-0xd7) active
@@ -701,7 +674,7 @@ struct StjrMpu401 {
 	uint8_t runningStatus = 0;  // MIDI running status for the GM->MT-32 program remap
 	bool inSysex = false;       // inside a 0xF0..0xF7 system-exclusive block
 	std::vector<uint8_t> ackQueue;   // bytes the host may read back (ACK/responses)
-	std::vector<uint8_t> midiBuf;    // MIDI bytes to feed to the synth this frame
+	std::vector<uint8_t> midiBuf;    // MIDI bytes to feed to the MidiDriver this frame
 
 	void reset() { uart = false; commandByte = 0; wsd = wsm = false; ackQueue.clear(); runningStatus = 0; inSysex = false; }
 	void queueByte(uint8_t b) { if (ackQueue.size() < 16) ackQueue.push_back(b); }
@@ -732,7 +705,7 @@ struct StjrMpu401 {
 		// matching MT-32 patch.  Only the data byte of a Program Change (0xCn, one
 		// data byte) is touched; SysEx and running status are tracked so nothing else
 		// is corrupted.
-		if (g_gmmap) {
+		if (gmToMt32) {
 			if (inSysex) {
 				if (v == 0xF7) inSysex = false;
 			} else if (v == 0xF0) {
@@ -742,75 +715,67 @@ struct StjrMpu401 {
 			} else if (v >= 0x80) {
 				runningStatus = v;                               // channel voice mode / status
 			} else if ((runningStatus & 0xF0) == 0xC0) {
-				v = kGmToMt32[v & 0x7F];                         // program number -> MT-32 patch
+				uint8_t m = MidiDriver::_gmToMt32[v & 0x7F];     // program number -> MT-32 patch
+				if (m <= 127) v = m;
 			}
 		}
 		midiBuf.push_back(v);
 	}
 };
 
-// Locate + load the MT-32 ROMs and open the synth.  ROMs are taken from
-// STJR86_MT32_DIR if set, else ScummVM's configured extra/default path (the same
-// Common::File search the built-in MT-32 driver uses).  Prefers MT32, falls back
-// to CM32L, matching ScummVM's MidiDriver_MT32.
-static bool stjrMpuInitSynth(StjrMpu401 &mpu) {
-	const char *dir = getenv("STJR86_MT32_DIR");
-	const char *gm = getenv("STJR86_GMMAP");
-	if (gm) g_gmmap = (*gm != '0');
-	debug("STJR86 MT32: GM->MT-32 program remap %s (STJR86_GMMAP)", g_gmmap ? "ON" : "OFF");
-	// ScummVM's Common::File resolves paths against the SearchSet, NOT the raw
-	// filesystem, so an arbitrary STJR86_MT32_DIR is not found unless it is first
-	// registered as a search directory (previously it only worked when the cwd
-	// happened to be the ROM dir).  Register it, then use the normal Common::File search
-	// which also covers ScummVM's configured extra/default path.
-	if (dir && *dir)
-		SearchMan.addDirectory(Common::Path(dir));
-	auto loadFile = [&](const char *name) -> std::vector<uint8_t> {
-		std::vector<uint8_t> out;
-		Common::File f;
-		if (f.open(name)) {
-			out.resize((size_t)f.size());
-			if (f.read(out.data(), out.size()) != (uint32_t)out.size()) out.clear();
+// MidiDriver::send() takes a PACKED message (status in the low byte, then the
+// data bytes), not single bytes -- feeding raw bytes would turn every note-on
+// into "note 0, velocity 0" and SysEx would never be assembled.  This state
+// machine reassembles the MPU-401 byte stream into messages (handling running
+// status and SysEx fragments across frames) and dispatches them via
+// send(status, d1, d2) / sysEx(framed).
+struct StjrMidiFeed {
+	uint8_t runningStatus = 0;   // last channel-voice status (running status)
+	uint8_t status = 0;          // status of the message being assembled
+	uint8_t data[2] = {0, 0};
+	int got = 0;                 // data bytes collected for current message
+	int need = 0;                // data bytes required to complete it
+	bool inSysex = false;
+	std::vector<uint8_t> sysex;  // framed SysEx being assembled (includes F0)
+
+	void feed(MidiDriver *drv, const std::vector<uint8_t> &bytes) {
+		for (uint8_t b : bytes) {
+			if (inSysex) {
+				sysex.push_back(b);
+				if (b == 0xF7) {
+					if (drv && sysex.size() >= 2) drv->sysEx(sysex.data(), (uint16)sysex.size());
+					sysex.clear(); inSysex = false; runningStatus = 0;
+				}
+				continue;
+			}
+			if (b >= 0x80) {
+				if (b == 0xF0) { inSysex = true; sysex.clear(); sysex.push_back(b); continue; }
+				if (b >= 0xF8) { if (drv) drv->send(b, 0, 0); continue; }   // realtime: single byte
+				if (b >= 0xF0) {                                            // system common
+					int n = (b == 0xF2) ? 2 : ((b == 0xF1 || b == 0xF3) ? 1 : 0);
+					status = b; got = 0; need = n; runningStatus = 0;
+					if (need == 0 && drv) drv->send(b, 0, 0);
+					continue;
+				}
+				status = b; runningStatus = b; got = 0;                       // channel voice
+				need = ((b & 0xF0) == 0xC0 || (b & 0xF0) == 0xD0) ? 1 : 2;
+				continue;
+			}
+			// Data byte.
+			if (need == 0) {
+				if (!runningStatus) continue;                               // stray data byte
+				status = runningStatus; got = 0;
+				need = ((status & 0xF0) == 0xC0 || (status & 0xF0) == 0xD0) ? 1 : 2;
+			}
+			if (got < 2) data[got] = b;
+			got++;
+			if (got >= need && drv) {
+				drv->send(status, data[0], need > 1 ? data[1] : 0);
+				need = 0; got = 0;                                            // ready for running-status continuation
+			}
 		}
-		return out;
-	};
-	std::vector<uint8_t> ctrl = loadFile("MT32_CONTROL.ROM");
-	if (ctrl.empty()) ctrl = loadFile("CM32L_CONTROL.ROM");
-	std::vector<uint8_t> pcm = loadFile("MT32_PCM.ROM");
-	if (pcm.empty()) pcm = loadFile("CM32L_PCM.ROM");
-	if (ctrl.empty() || pcm.empty()) {
-		debug("STJR86 MT32: MT32_CONTROL.ROM/MT32_PCM.ROM (or CM32L_*) not found "
-		      "- set ScummVM's extra path to the ROM dir or STJR86_MT32_DIR; MPU-401 music disabled");
-		return false;
 	}
-	mpu.svc.createContext();
-	if (mpu.svc.addROMData(ctrl.data(), ctrl.size()) != MT32EMU_RC_ADDED_CONTROL_ROM) {
-		debug("STJR86 MT32: adding control ROM failed"); mpu.svc.freeContext(); return false;
-	}
-	if (mpu.svc.addROMData(pcm.data(), pcm.size()) != MT32EMU_RC_ADDED_PCM_ROM) {
-		debug("STJR86 MT32: adding PCM ROM failed"); mpu.svc.freeContext(); return false;
-	}
-	// Render the synth at ScummVM's mixer output rate. This MUST be set BEFORE
-	// openSynth() (mt32emu applies it on the next open). mt32emu's internal
-	// SincResampler (MT32EMU_WITH_INTERNAL_RESAMPLER=1) then produces g_mixerRate
-	// directly, so the QueuingAudioStream equals the mixer rate and ScummVM's
-	// mixer uses copyConvert -- no resampling. ScummVM's own upsample is plain
-	// linear interpolation (no low-pass), which left spectral images (harsh hash)
-	// when upsampling the native 32000 Hz stream to 44100. Setting the rate here
-	// eliminates that entirely.
-	mpu.svc.setStereoOutputSampleRate((double)g_mixerRate);
-	if (mpu.svc.openSynth() != MT32EMU_RC_OK) {
-		debug("STJR86 MT32: openSynth failed"); mpu.svc.freeContext(); return false;
-	}
-	mpu.svc.setOutputGain(1.0f);
-	mpu.svc.setReverbOutputGain(1.0f);
-	// Immediate playback: our MIDI feeding is synchronous to sample generation.
-	mpu.svc.setMIDIDelayMode(MT32Emu::MIDIDelayMode_IMMEDIATE);
-	mpu.opened = true;
-	debug("STJR86 MT32: synth opened, stereo rate %u Hz", (unsigned)mpu.svc.getActualStereoOutputSamplerate());
-	return true;
-}
-#endif
+};
 
 Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
                                        const std::string &isoPath) {
@@ -955,11 +920,7 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 	std::vector<int16_t> spkWav; const int spkWavRate = 22050;   // native 22050 speaker (kSpkMixerRate)
 	const bool spkWavOn = getenv("STJR86_SPK_WAV") != nullptr;
 	if (const char *rl = getenv("STJR86_SB_RATE_LOG")) g_sbRateLog = fopen(rl, "wb");
-	// Optional MT-32 WAV dump (driver-only diagnostic): STJR86_MT32_WAV=/abs/path.wav writes
-	// the stereo 16-bit @mt32Rate music stream actually queued, so the music path can be
-	// inspected/played offline (independent of SB).  No effect when the env is unset.
-	std::vector<int16_t> mt32Wav; int mt32WavRate = 22050;
-	const bool mt32WavOn = getenv("STJR86_MT32_WAV") != nullptr;
+	// Raw MIDI byte stream fed to the MidiDriver (STJR86_MIDI_FILE=/abs/path.bin).
 	// Raw MIDI byte stream fed to the synth (STJR86_MIDI_FILE=/abs/path.bin) to inspect framing.
 	std::vector<uint8_t> midiAll; const bool midiDumpOn = getenv("STJR86_MIDI_FILE") != nullptr;
 	int sbRunMin = 32767, sbRunMax = -32768;   // running SB sample amplitude over the whole run
@@ -1010,67 +971,41 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 	(void)oplEnabled;
 #endif
 
-	// --- MPU-401 + MT-32 music (MIDI) ----------------------------------------
-	// See StjrMpu401 / stjrMpuInitSynth above.  Only active when MT32Emu is built
-	// in and the ROMs load; otherwise MPU reads/writes fall through to the kernel
-	// stub exactly as before (no regression when no ROMs are present).
-#ifdef USE_MT32EMU
+	// --- MPU-401 MIDI music ----------------------------------------------------
+	// Model the MPU-401 (see StjrMpu401) and feed its byte stream through
+	// ScummVM's standard MidiDriver interface.  The user's music_driver
+	// selection, ROM lookup and synth rendering are handled by core audio
+	// code; if no driver is available the port model still answers ACKs so
+	// the game's MIDI probe completes and it falls back to SB digital audio.
 	StjrMpu401 mpu;
-	Audio::QueuingAudioStream *mt32Stream = nullptr;
-	Audio::SoundHandle mt32Handle;
-	int mt32Rate = 0;
-	uint64_t totMidiBytes = 0, totMidiSamples = 0;
-	double mt32Carry = 0.0;
-	// Stereo band-limited resamplers (L/R) that upsample the synth's native output
-	// rate to the mixer rate. Declared at function scope so the render loop can use
-	// them; allocated in the init block below once mt32Rate is known.
-	StjrSincResampler *mtResL = nullptr, *mtResR = nullptr;
-	// TEMPORARY: the MIDI (MPU-401 + MT-32) music path is DISABLED by default so
-	// only the Sound Blaster digital SFX + PC speaker drive the mixer while we
-	// stabilize SB output.  When disabled, 0x330/0x331 fall through to the kernel
-	// stub (DOSBox-style ACK 0xfe / status 0xbf), so the game's MIDI driver
-	// handshake still completes and music is simply silent -- no hang, no static.
-	// Set STJR86_MPU=1 to re-enable the synth (STJR86_NOMPU=1 still overrides).
-	const bool mpuEnabled = getenv("STJR86_MPU") != nullptr &&
-	                        getenv("STJR86_NOMPU") == nullptr;
-	if (!mpuEnabled)
-		debug("STJR86: MIDI/MT-32 disabled (Sound Blaster only); set STJR86_MPU=1 to re-enable.");
-	if (mpuEnabled && stjrMpuInitSynth(mpu)) {
-		// Render the synth at the mixer's output rate so ScummVM never resamples the
-		// music stream (mt32emu's own SampleRateConverter is high quality; ScummVM's
-		// per-channel linear resampler is not, and aliasing sounded like garble).
-		// Rate was already requested in stjrMpuInitSynth (before openSynth).
-		mt32Rate = (int)mpu.svc.getActualStereoOutputSamplerate();
-		if (mt32Rate <= 0) mt32Rate = g_mixerRate;
-		debug("STJR86 MT32: synth native rate %d Hz, mixer rate %d -> band-limiting in glue to mixer rate", mt32Rate, g_mixerRate);
-		if (getenv("STJR86_NOREVERB")) { mpu.svc.setReverbEnabled(false); debug("STJR86 MT32: reverb disabled"); }
-		// mt32emu's internal resampler is not always available (build-dependent), so
-		// getActualStereoOutputSamplerate() may report the synth's native ~32000 Hz.
-		// Handing that to the mixer makes ScummVM linearly upsample it to the mixer
-		// rate -- plain linear interpolation, no low-pass -- which folds spectral
-		// images above the source Nyquist back into band and sounds like harsh static.
-		// So we band-limit (Lanczos3) the music ourselves from mt32Rate to g_mixerRate
-		// and create the stream at the mixer rate; the mixer then simply copies it.
-		mtResL = new StjrSincResampler((double)mt32Rate, (double)g_mixerRate);
-		mtResR = new StjrSincResampler((double)mt32Rate, (double)g_mixerRate);
-		mt32Stream = Audio::makeQueuingAudioStream(g_mixerRate, true /*stereo*/);
-		Audio::Mixer *mixerMpu = g_system->getMixer();
-		if (const char *ml = getenv("STJR86_MPU_LOG")) g_mpuLog = fopen(ml, "wb");
-		if (mixerMpu && mt32Stream)
-			mixerMpu->playStream(Audio::Mixer::kMusicSoundType, &mt32Handle, mt32Stream, -1,
-			                     g_streamVol);
-		else if (mt32Stream)
-			delete mt32Stream;
+	MidiDriver *midiDriver = nullptr;
+	StjrMidiFeed midiFeed;
+	uint64_t totMidiBytes = 0;
+	{
+		MidiDriver::DeviceHandle dev = MidiDriver::detectDevice(MDT_PREFER_MT32 | MDT_MIDI);
+		if (dev) {
+			midiDriver = MidiDriver::createMidi(dev);
+			if (midiDriver && midiDriver->open() != 0) {
+				debug("STJR86: MIDI driver open failed (music type %d)", (int)MidiDriver::getMusicType(dev));
+				delete midiDriver;
+				midiDriver = nullptr;
+			} else if (midiDriver) {
+				mpu.gmToMt32 = (MidiDriver::getMusicType(dev) == MT_MT32);
+				debug("STJR86: MIDI driver ready (music type %d, GM->MT-32 remap %s)",
+				      (int)MidiDriver::getMusicType(dev), mpu.gmToMt32 ? "on" : "off");
+			}
+		} else {
+			debug("STJR86: no MIDI driver selected; MPU-401 answers ACKs only");
+		}
 	}
-#endif
+	if (const char *ml = getenv("STJR86_MPU_LOG")) g_mpuLog = fopen(ml, "wb");
 
 	cpu.portHook = [&](uint16_t port, uint8_t val, bool write, Startrek::Stjr86Cpu &) -> uint8_t {
 		if (aDbg) { if (write) aWr[port]++; else aRd[port]++; }
-#ifdef USE_MT32EMU
-		// MPU-401 (MT-32/MIDI) at 0x330 (data) / 0x331 (command/status).  Handle in
-		// the glue and do NOT forward to the kernel stub, so the game's reset/ACK
-		// handshake completes and its MIDI bytes reach the MT-32 synth.
-		if (mpu.opened && (port == 0x330 || port == 0x331)) {
+		// MPU-401 (MIDI) at 0x330 (data) / 0x331 (command/status).  Handle in the
+		// glue and do NOT forward to the kernel stub, so the game's reset/ACK
+		// handshake completes and its MIDI bytes reach the MidiDriver.
+		if (port == 0x330 || port == 0x331) {
 			if (g_mpuLog) fprintf(g_mpuLog, "%c %03X %02X  [uart=%d wsd=%d wsm=%d cmd=%02X ackq=%d]\n",
 			                      write?'W':'R', port, val, (int)mpu.uart, (int)mpu.wsd, (int)mpu.wsm,
 			                      mpu.commandByte, (int)mpu.ackQueue.size());
@@ -1082,7 +1017,6 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 			if (port == 0x331) return mpu.statusEmpty() ? 0xbf : 0x3f;   // 0x80 set when queue empty
 			return mpu.readData();                                       // 0x330: queued reply or ACK
 		}
-#endif
 		if (write) {
 #ifndef DISABLE_DOSBOX_OPL
 			// SB16 AdLib-compatible FM ports: 0x388 addr (bank0), 0x389 data, 0x38C addr
@@ -1170,7 +1104,6 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 	// from the mixed SFX stream.  Still pop/drain the rings so the kernel stays in sync.
 	int stjrSbDumped = 0;
 	int stjrSbHiDumped = 0;
-	int stjrMtDumped = 0;
 	int stjrMidiDumped = 0;
 	const bool noSpk = getenv("STJR86_NOSPK") != nullptr;
 	const bool noSb  = getenv("STJR86_NOSB")  != nullptr;
@@ -1194,10 +1127,7 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 		  s += " sbQdepthMin="; s += std::to_string(sbDepthMin > 1e17 ? 0 : (int)sbDepthMin); }
 		s += " totSPKsamp="; s += std::to_string((unsigned long long)totSpkSamples);
 		s += " totOPLsamp="; s += std::to_string((unsigned long long)totOplSamples);
-#ifdef USE_MT32EMU
 		s += " midiBytes="; s += std::to_string((unsigned long long)totMidiBytes);
-		s += " totMT32samp="; s += std::to_string((unsigned long long)totMidiSamples);
-#endif
 		s += " |";
 		for (auto &x : rr) { uint64_t w=0,r=0;
 			for (auto &k : aWr) if (k.first>=x.lo && k.first<=x.hi) w+=k.second;
@@ -1514,83 +1444,26 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 		}
 #endif
 
-#ifdef USE_MT32EMU
-		// Feed buffered MIDI bytes to MT32Emu and render one frame of stereo music.
-		if (mpu.opened && mt32Stream) {
-			if (!mpu.midiBuf.empty()) {
-				if (aDbg && stjrMidiDumped < 2) {
-					stjrMidiDumped++;
-					std::string hx = "STJR86 midiDump#"; hx += std::to_string(stjrMidiDumped);
-					hx += " len="; hx += std::to_string((int)mpu.midiBuf.size()); hx += " [";
-					for (size_t i = 0; i < mpu.midiBuf.size() && i < 48; i++) {
-						uint8_t v = mpu.midiBuf[i];
-						const char *hexd = "0123456789ABCDEF";
-						hx += hexd[(v >> 4) & 0xF]; hx += hexd[v & 0xF]; hx += ' ';
-					}
-					hx += "]";
-					debug("%s", hx.c_str());
+		// Feed buffered MIDI bytes to the MidiDriver.  Rendering into the
+		// mixer is handled by the driver itself (MidiDriver_Emulated).
+		if (!mpu.midiBuf.empty()) {
+			if (aDbg && stjrMidiDumped < 2) {
+				stjrMidiDumped++;
+				std::string hx = "STJR86 midiDump#"; hx += std::to_string(stjrMidiDumped);
+				hx += " len="; hx += std::to_string((int)mpu.midiBuf.size()); hx += " [";
+				for (size_t i = 0; i < mpu.midiBuf.size() && i < 48; i++) {
+					uint8_t v = mpu.midiBuf[i];
+					const char *hexd = "0123456789ABCDEF";
+					hx += hexd[(v >> 4) & 0xF]; hx += hexd[v & 0xF]; hx += ' ';
 				}
-				if (midiDumpOn) midiAll.insert(midiAll.end(), mpu.midiBuf.begin(), mpu.midiBuf.end());
-				mpu.svc.parseStream(mpu.midiBuf.data(), (uint32_t)mpu.midiBuf.size());
-				totMidiBytes += mpu.midiBuf.size();
-				mpu.midiBuf.clear();
+				hx += "]";
+				debug("%s", hx.c_str());
 			}
-			mt32Carry += (double)mt32Rate * FRAME_MS / 1000.0;
-			int need = (int)mt32Carry;
-			mt32Carry -= need;
-			if (need > 1024) need = 1024;
-			if (need > 0) {
-				byte *mbuf = new byte[need * 2 * sizeof(int16_t)];   // delete[]-safe: see SB note
-				mpu.svc.renderBit16s((int16_t *)mbuf, (uint32_t)need);
-				if (aDbg && stjrMtDumped < 8) {
-					int16_t *m16 = (int16_t *)mbuf;
-					int mn = 32767, mx = -32768, nz = 0;
-					for (int i = 0; i < need * 2; i++) { if (m16[i]) nz++; if (m16[i] < mn) mn = m16[i]; if (m16[i] > mx) mx = m16[i]; }
-					if (nz > 0) {   // capture the first few frames that actually contain music
-						stjrMtDumped++;
-						std::string sd = "STJR86 MTdump#"; sd += std::to_string(stjrMtDumped);
-						sd += " rate="; sd += std::to_string(mt32Rate);
-						sd += " need="; sd += std::to_string(need);
-						sd += " nz="; sd += std::to_string(nz);
-						sd += " min="; sd += std::to_string(mn);
-						sd += " max="; sd += std::to_string(mx);
-						sd += " ["; for (int i = 0; i < need * 2 && i < 20; i++) { sd += std::to_string(m16[i]); sd += ','; }
-						sd += "]";
-						debug("%s", sd.c_str());
-					}
-				}
-				totMidiSamples += need;
-#ifdef USE_MT32EMU
-				// Band-limit the music from the synth's native rate to the mixer rate
-				// (see init): de-interleave stereo, Lanczos3-resample L and R, re-interleave,
-				// and queue at g_mixerRate so the mixer copies it (no linear images).
-				std::vector<int16_t> lIn(need), rIn(need);
-				int16_t *m16 = (int16_t *)mbuf;
-				for (int i = 0; i < need; i++) { lIn[i] = m16[2 * i]; rIn[i] = m16[2 * i + 1]; }
-				if (mtResL && mtResR) {
-					mtResL->push(lIn.data(), need);
-					mtResR->push(rIn.data(), need);
-					int cap = (int)((double)need * g_mixerRate / (mt32Rate > 0 ? mt32Rate : g_mixerRate)) + 64;
-					std::vector<int16_t> lOut(cap), rOut(cap);
-					int gl = mtResL->pull(lOut.data(), cap);
-					int gr = mtResR->pull(rOut.data(), cap);
-					int gn = (gl < gr) ? gl : gr;
-					int16_t *sbuf = new int16_t[gn > 0 ? gn * 2 : 1];
-					for (int i = 0; i < gn; i++) { sbuf[2 * i] = lOut[i]; sbuf[2 * i + 1] = rOut[i]; }
-					if (gn > 0) {
-						if (mt32WavOn) { mt32WavRate = g_mixerRate;
-							mt32Wav.insert(mt32Wav.end(), sbuf, sbuf + gn * 2); }
-						mt32Stream->queueBuffer((byte *)sbuf, gn * 2 * sizeof(int16_t),
-						                          DisposeAfterUse::YES, Audio::FLAG_16BITS | Audio::FLAG_STEREO | Audio::FLAG_LITTLE_ENDIAN);
-					} else {
-						delete[] sbuf;
-					}
-				}
-				delete[] mbuf;
-#endif
-			}
+			if (midiDumpOn) midiAll.insert(midiAll.end(), mpu.midiBuf.begin(), mpu.midiBuf.end());
+			midiFeed.feed(midiDriver, mpu.midiBuf);
+			totMidiBytes += mpu.midiBuf.size();
+			mpu.midiBuf.clear();
 		}
-#endif
 
 		g_system->updateScreen();
 
@@ -1697,20 +1570,17 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 		delete oplChip;
 		oplChip = nullptr;
 	}
-#ifdef USE_MT32EMU
-	if (mpu.opened) {
-		mpu.svc.closeSynth();
-		mpu.svc.freeContext();
-		mpu.opened = false;
+	if (midiDriver) {
+		midiDriver->close();
+		delete midiDriver;
+		midiDriver = nullptr;
 	}
-	delete mtResL; mtResL = nullptr;
-	delete mtResR; mtResR = nullptr;
+	if (g_mpuLog) { fclose(g_mpuLog); g_mpuLog = nullptr; }
 	delete oplResL; oplResL = nullptr;
 	delete oplResR; oplResR = nullptr;
-if (g_sbRateLog) { fclose(g_sbRateLog); g_sbRateLog = nullptr; }
+	if (g_sbRateLog) { fclose(g_sbRateLog); g_sbRateLog = nullptr; }
 	delete sbDmaRes; sbDmaRes = nullptr;
 	delete spkRes; spkRes = nullptr;
-#endif
 
 	if (sbWavOn && !sbWav.empty()) {
 		const char *wp = getenv("STJR86_SB_WAV");
@@ -1770,27 +1640,6 @@ if (g_sbRateLog) { fclose(g_sbRateLog); g_sbRateLog = nullptr; }
 			debug("STJR86: wrote OPL WAV '%s' (%u samples @ %d Hz stereo)", wp, (unsigned)oplWav.size(), oplWavRate);
 		}
 	}
-	if (mt32WavOn && !mt32Wav.empty()) {
-		const char *wp = getenv("STJR86_MT32_WAV");
-		FILE *wf = fopen(wp, "wb");
-		if (wf) {
-			uint32_t dataBytes = (uint32_t)(mt32Wav.size() * 2);
-			uint32_t riffSz    = 36 + dataBytes;
-			uint32_t byteRate  = (uint32_t)mt32WavRate * 4;   // stereo 16-bit
-			auto w32 = [&](uint32_t v){ fwrite(&v, 1, 4, wf); };
-			auto w16 = [&](uint16_t v){ fwrite(&v, 1, 2, wf); };
-			fwrite("RIFF", 1, 4, wf); w32(riffSz); fwrite("WAVE", 1, 4, wf);
-			fwrite("fmt ", 1, 4, wf); w32(16); w16(1); w16(2); w32((uint32_t)mt32WavRate);
-			w32(byteRate); w16(4); w16(16);
-			fwrite("data", 1, 4, wf); w32(dataBytes);
-			fwrite(mt32Wav.data(), 1, dataBytes, wf);
-			fclose(wf);
-			debug("STJR86: wrote MT32 WAV '%s' (%u samples @ %d Hz stereo)", wp, (unsigned)mt32Wav.size(), mt32WavRate);
-		} else {
-			debug("STJR86: could not open MT32 WAV '%s' for writing", wp);
-		}
-	}
-
 	if (midiDumpOn && !midiAll.empty()) {
 		const char *mp = getenv("STJR86_MIDI_FILE");
 		FILE *mf = fopen(mp, "wb");
