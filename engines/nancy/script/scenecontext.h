@@ -60,9 +60,13 @@ public:
 	SceneContext(const Common::String &streamName, const Common::String &sceneName, uint frame, int32 zOffset);
 	~SceneContext();
 
-	// Runs the script of the scene. Returns false when it is missing, or when it
-	// doesn't begin with a summary.
+	// Runs the scripts every scene includes, and compiles the script of the
+	// scene. Returns false when it is missing or doesn't compile.
 	bool load();
+
+	// Runs the script of the scene, once the scene that was there before has
+	// ended. Returns false when it doesn't make a summary.
+	bool activate();
 
 	// Whether the script of the scene is running for the first time, before
 	// the scene belongs to its stream
@@ -72,8 +76,16 @@ public:
 	void run(double elapsedTime);
 	void handleInput(NancyInput &input);
 
-	// Tells the records that the game is about to be saved
-	void onSave();
+	// The keys that went down or up in a frame, as the records hear of them
+	struct KeyEvent {
+		int event;
+		Common::KeyCode key;
+	};
+
+	void takeKeyEvents(const NancyInput &input, Common::Array<KeyEvent> &events);
+
+	// Tells the records that the game is about to be saved under the given name
+	void onSave(const Common::String &saveName);
 
 	// Tells the records that the scene is being left, while the game goes on.
 	// They use it to undo what they did to the rest of the game, the UI for one.
@@ -102,6 +114,9 @@ public:
 	void addRecord(Record *record) { _newRecords.push_back(record); }
 	bool hasRecords() const { return !_records.empty() || !_newRecords.empty(); }
 	const Common::Array<Record *> &getRecords() const { return _records; }
+
+	// The records in the order they get the input in, the frontmost first
+	const Common::Array<Record *> &getInputOrder() const { return _inputOrder; }
 
 	// For the debugger: the global a script keeps the record in, like "doorNAV",
 	// or an entry of a table in one, like "laptopSFX[2]"; empty for none

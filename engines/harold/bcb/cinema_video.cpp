@@ -51,24 +51,25 @@ void CinemaViewer::showPlayback() {
 	_releaseAction = 0;
 	_page = kPlayback;
 	_entry = 0;
-	_captionSize = 12;
+	_paused = false;
+	_thumbPosition = 0;
+	_captionBackingRect = Common::Rect();
 	_playlistEndTime = 0;
-	_canvas.clear(0);
+	_canvas.clear(_canvas.format.RGBToColor(0, 0, 0));
 	present();
 	if (_backgroundIndex)
 		revealBackground();
 	if (!_running || _engine.shouldQuit())
 		return;
-	drawControls();
 	if (!startMovie())
 		stopPlayback();
 }
 
-bool CinemaViewer::startMovie() {
+bool CinemaViewer::startMovie(uint32 offset) {
 	_video.reset();
-	_paused = false;
 	if (_entry >= static_cast<int>(_movies.size())) {
 		_playlistEndTime = g_system->getMillis() + 1000;
+		_thumbPosition = kTrackTravel;
 		drawControls();
 		present();
 		return true;
@@ -88,10 +89,15 @@ bool CinemaViewer::startMovie() {
 		return false;
 	}
 	_video->setOutputPixelFormat(_canvas.format);
-	loadCaptions(movie.number);
-	drawControls();
+	if (offset && !_video->seek(Audio::Timestamp(offset, 1000)))
+		warning("BCB Cinema: Unable to seek %s to %u ms", path.c_str(), offset);
+	loadCaptions(movie.number, movie.disc);
 	_video->start();
 	syncMoviePause();
+	_thumbPosition = playbackPosition();
+	drawControls();
+	if (_paused || offset)
+		updatePlayback(true);
 	present();
 	return true;
 }
@@ -108,15 +114,24 @@ void CinemaViewer::stopPlayback() {
 	drawSelection();
 }
 
-void CinemaViewer::seekMovie(int entry) {
+void CinemaViewer::seekMovie(int entry, uint32 offset) {
 	if (_page != kPlayback)
 		return;
 	clearCaptions();
 	_dragging = false;
 	_playlistEndTime = 0;
 	_entry = CLIP<int>(entry, 0, _movies.size());
-	if (!startMovie())
+	if (!startMovie(offset))
 		stopPlayback();
+}
+
+void CinemaViewer::seekTimeline(int position) {
+	position = CLIP<int>(position, 0, kTrackTravel);
+	const uint32 time = uint64(position) * _movieStarts.back() / kTrackTravel;
+	uint entry = 0;
+	while (entry < _movies.size() && _movieStarts[entry + 1] <= time)
+		++entry;
+	seekMovie(entry, time - _movieStarts[entry]);
 }
 
 void CinemaViewer::togglePause() {
@@ -134,10 +149,14 @@ void CinemaViewer::syncMoviePause() {
 		_video->pauseVideo(paused);
 }
 
+int CinemaViewer::playbackPosition() const {
+	const uint32 time = MIN(_movieStarts[_entry] + _video->getTime(), _movieStarts[_entry + 1]);
+	return uint64(time) * kTrackTravel / _movieStarts.back();
+}
+
 Common::Rect CinemaViewer::thumbRect() const {
-	const int entry = _dragging ? _seekEntry : _entry;
-	const int x = 189 + 16 + (_movies.size() == 0 ? 0 : 214 * entry / _movies.size());
-	return Common::Rect(x, 440, x + 16, 456);
+	const int x = kTrackStart + (_dragging ? _dragPosition : _thumbPosition);
+	return Common::Rect(x, 440, x + kThumbWidth, 456);
 }
 
 void CinemaViewer::drawScrollbar() {
@@ -171,51 +190,69 @@ void CinemaViewer::drawControls() {
 }
 
 void CinemaViewer::clearCaptions() {
-	const Common::Point movie = movieOrigin();
-	const int width = 18 * _captionSize;
-	const int x = movie.x + (400 - width) / 2;
-	const Common::Rect area(x, movie.y + 208, x + width, movie.y + 208 + 2 * (_captionSize + 2) + 4);
+	if (_captionBackingRect.isEmpty())
+		return;
+	const Common::Rect area = _captionBackingRect;
 	if (_backgroundIndex)
 		_canvas.blitFrom(_background, area, Common::Point(area.left, area.top));
 	else
 		_canvas.fillRect(area, _canvas.format.RGBToColor(0, 0, 0));
+	_captionBackingRect = Common::Rect();
 }
 
-void CinemaViewer::drawCaptions() {
-	if (!_video || _nextCaption >= _captions.size())
-		return;
-	const int frame = static_cast<int>(_video->getTime() * 15 / 1000) - 1;
-	if (_captions[_nextCaption].frame > frame)
-		return;
-	clearCaptions();
-	const int lineStep = _captionSize + 2;
-	_captionSize = 14;
-	const Caption &caption = _captions[_nextCaption++];
-	const Graphics::Font *font = _captionFont ? _captionFont.get() : _engine._captionTextFont;
-	if (!font)
-		return;
+bool CinemaViewer::drawCaptions() {
+	if (!_video)
+		return false;
+	Common::U32String text;
+	if (_srtLoaded) {
+		if (!_srt.update(_video->getTime(), text))
+			return false;
+		clearCaptions();
+	} else {
+		if (_nextCaption >= _captions.size())
+			return false;
+		if (_video->getCurFrame() < _captions[_nextCaption].frame)
+			return false;
+		while (_nextCaption + 1 < _captions.size() && _captions[_nextCaption + 1].frame <= _video->getCurFrame())
+			++_nextCaption;
+		clearCaptions();
+		const Caption &caption = _captions[_nextCaption++];
+		text = caption.lines[0];
+		if (!caption.lines[1].empty()) {
+			text += '\n';
+			text += caption.lines[1];
+		}
+	}
+	if (text.empty())
+		return true;
 	const Common::Point movie = movieOrigin();
-	const int left = movie.x + (400 - 252) / 2 - 1;
-	const int top = movie.y + 210 + 14 - 1 - font->getFontAscent();
-	const uint32 color = _canvas.format.RGBToColor(255, 255, 255);
-	font->drawString(&_canvas, caption.lines[0], left, top, 252, color, Graphics::kTextAlignCenter);
-	font->drawString(&_canvas, caption.lines[1], left, top + lineStep, 252, color, Graphics::kTextAlignCenter);
+	const int left = movie.x + (400 - 336) / 2;
+	const int top = movie.y + 208;
+	const Common::Rect rect(left, top, left + 336, top + 40);
+	_captionBackingRect = _engine.drawCaption(_canvas, Common::String(), text, rect, _srtLoaded, true);
+	return true;
 }
 
-void CinemaViewer::updatePlayback() {
+void CinemaViewer::updatePlayback(bool preview) {
 	if (_playlistEndTime) {
 		if (static_cast<int32>(g_system->getMillis() - _playlistEndTime) >= 0)
 			stopPlayback();
 		return;
 	}
-	if (!_video || _paused || _enginePaused || _dragging || _releaseAction == 2)
+	if (!_video || (!preview && (_paused || _enginePaused || _dragging || _releaseAction == 2)))
 		return;
-	if (_video->endOfVideo()) {
+	if (!preview && _video->endOfVideo()) {
 		seekMovie(_entry + 1);
 		return;
 	}
 	bool changed = false;
-	if (_video->needsUpdate()) {
+	if (preview || _video->needsUpdate()) {
+		const int position = playbackPosition();
+		if (_thumbPosition != position) {
+			_thumbPosition = position;
+			drawScrollbar();
+			changed = true;
+		}
 		const Graphics::Surface *frame = _video->decodeNextFrame();
 		if (frame) {
 			const Common::Point origin = movieOrigin();
@@ -224,9 +261,8 @@ void CinemaViewer::updatePlayback() {
 			changed = true;
 		}
 	}
-	const uint previousCaption = _nextCaption;
-	drawCaptions();
-	if (changed || previousCaption != _nextCaption)
+	const bool captionChanged = drawCaptions();
+	if (!preview && (changed || captionChanged))
 		present();
 }
 

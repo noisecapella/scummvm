@@ -23,11 +23,11 @@
 
 #include "ngi/objects.h"
 #include "ngi/gameloader.h"
-#include "ngi/fullpipe/objectnames.h"
+#include "ngi/adv/fullpipe/objectnames.h"
 #include "ngi/input.h"
 
-#include "ngi/fullpipe/constants.h"
-#include "ngi/fullpipe/mobile/statemanager.h"
+#include "ngi/adv/fullpipe/constants.h"
+#include "ngi/adv/fullpipe/mobile/statemanager.h"
 
 namespace NGI {
 
@@ -35,7 +35,6 @@ void NGIEngine::initObjectStates() {
 	if (_stateManager) {
 		// CStateManager::CleanXml (SetStartStates): the 2015 start states, CLift::ResetButtons included
 		_stateManager->cleanXml();
-		setSwallowedEggsState(); // the Windows scene code of scene 3 takes the variables of the eggs here
 		return;
 	}
 
@@ -165,7 +164,7 @@ void NGIEngine::initCursors() {
 	Scene *inv = findScene(SC_INV);
 
 	addCursor(&crs, inv, PIC_CSR_DEFAULT,     15,  1, 10, 10);
-	addCursor(&crs, inv, PIC_CSR_DEFAULT_INV, 18, 18, 23, 23);
+	addCursor(&crs, inv, PIC_CSR_DEFAULT_INV, 23, 18, 23, 18);
 	addCursor(&crs, inv, PIC_CSR_ITN,         11, 11, 10, 10);
 	addCursor(&crs, inv, PIC_CSR_ITN_RED,     11, 11, 10, 10);
 	addCursor(&crs, inv, PIC_CSR_ITN_GREEN,   11, 11, 10, 10);

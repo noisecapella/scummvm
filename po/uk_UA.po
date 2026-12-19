@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ScummVM 1.9.0git\n"
 "Report-Msgid-Bugs-To: scummvm-devel@lists.scummvm.org\n"
-"POT-Creation-Date: 2026-12-10 01:40+0000\n"
+"POT-Creation-Date: 2026-12-19 07:08+0000\n"
 "PO-Revision-Date: 2026-10-05 15:22+0000\n"
 "Last-Translator: Eugene Sandulenko <sev@scummvm.org>\n"
 "Language-Team: Ukrainian <https://translations.scummvm.org/projects/scummvm/"
@@ -86,7 +86,7 @@ msgstr "Закрити"
 #: gui/browser.cpp:64 gui/launcher.cpp:277 gui/launcher.cpp:959
 #: backends/platform/sdl/macosx/appmenu_osx.mm:319
 #: engines/access/metaengine.cpp:387 engines/bladerunner/metaengine.cpp:321
-#: engines/ngi/metaengine.cpp:210 engines/supernova/metaengine.cpp:238
+#: engines/ngi/metaengine.cpp:222 engines/supernova/metaengine.cpp:238
 #: engines/tucker/metaengine.cpp:215 engines/zvision/metaengine.cpp:246
 msgid "Help"
 msgstr "Довідка"
@@ -1102,7 +1102,7 @@ msgid "GUI"
 msgstr "GUI"
 
 #. I18N: Action in In Cold Blood
-#: gui/gui-manager.cpp:174 engines/harold/metaengine.cpp:70
+#: gui/gui-manager.cpp:174 engines/harold/metaengine.cpp:82
 #: engines/hpl1/metaengine.cpp:91 engines/icb/icb.cpp:95
 #: engines/icb/icb.cpp:173 engines/lab/metaengine.cpp:160
 #: engines/macs2/metaengine.cpp:46 engines/mohawk/myst.cpp:572
@@ -1119,12 +1119,13 @@ msgstr "Взаємодія"
 #: engines/dragons/metaengine.cpp:158 engines/fool/metaengine.cpp:159
 #: engines/freescape/movement.cpp:36 engines/got/metaengine.cpp:70
 #: engines/griffon/metaengine.cpp:121 engines/grim/grim.cpp:504
-#: engines/grim/grim.cpp:586 engines/icb/icb.cpp:68 engines/icb/icb.cpp:152
+#: engines/grim/grim.cpp:586 engines/harold/metaengine.cpp:136
+#: engines/icb/icb.cpp:68 engines/icb/icb.cpp:152
 #: engines/igor/metaengine.cpp:122 engines/scumm/metaengine.cpp:1249
 #: engines/scumm/insane/mortimer/mortimer.cpp:94
 #: engines/supernova/metaengine.cpp:273 engines/twine/metaengine.cpp:430
 #: engines/twine/metaengine.cpp:497 engines/twp/metaengine.cpp:153
-#: engines/ultima/ultima0/metaengine.cpp:45
+#: engines/ultima/ultima0/metaengine.cpp:49
 #: engines/ultima/ultima1/metaengine.cpp:49
 #: engines/ultima/ultima1/metaengine.cpp:84
 #: engines/ultima/ultima2/metaengine.cpp:49
@@ -1147,12 +1148,13 @@ msgstr "Догори"
 #: engines/dragons/metaengine.cpp:164 engines/fool/metaengine.cpp:165
 #: engines/freescape/movement.cpp:45 engines/got/metaengine.cpp:71
 #: engines/griffon/metaengine.cpp:127 engines/grim/grim.cpp:509
-#: engines/grim/grim.cpp:591 engines/icb/icb.cpp:73 engines/icb/icb.cpp:157
+#: engines/grim/grim.cpp:591 engines/harold/metaengine.cpp:137
+#: engines/icb/icb.cpp:73 engines/icb/icb.cpp:157
 #: engines/igor/metaengine.cpp:123 engines/scumm/metaengine.cpp:1216
 #: engines/scumm/insane/mortimer/mortimer.cpp:94
 #: engines/supernova/metaengine.cpp:279 engines/twine/metaengine.cpp:437
 #: engines/twine/metaengine.cpp:505 engines/twp/metaengine.cpp:154
-#: engines/ultima/ultima0/metaengine.cpp:46
+#: engines/ultima/ultima0/metaengine.cpp:50
 #: engines/ultima/ultima1/metaengine.cpp:50
 #: engines/ultima/ultima1/metaengine.cpp:85
 #: engines/ultima/ultima2/metaengine.cpp:50
@@ -1175,7 +1177,8 @@ msgstr "Донизу"
 #: engines/dragons/metaengine.cpp:170 engines/fool/metaengine.cpp:171
 #: engines/glk/dialogs.cpp:371 engines/got/metaengine.cpp:72
 #: engines/griffon/metaengine.cpp:133 engines/grim/grim.cpp:514
-#: engines/grim/grim.cpp:596 engines/icb/icb.cpp:78 engines/icb/icb.cpp:162
+#: engines/grim/grim.cpp:596 engines/harold/metaengine.cpp:138
+#: engines/icb/icb.cpp:78 engines/icb/icb.cpp:162
 #: engines/igor/metaengine.cpp:124 engines/scumm/metaengine.cpp:1229
 #: engines/scumm/insane/mortimer/mortimer.cpp:94
 #: engines/twine/metaengine.cpp:452 engines/twine/metaengine.cpp:520
@@ -1202,7 +1205,8 @@ msgstr "Наліво"
 #: engines/dragons/metaengine.cpp:176 engines/fool/metaengine.cpp:177
 #: engines/glk/dialogs.cpp:373 engines/got/metaengine.cpp:73
 #: engines/griffon/metaengine.cpp:139 engines/grim/grim.cpp:519
-#: engines/grim/grim.cpp:601 engines/icb/icb.cpp:83 engines/icb/icb.cpp:167
+#: engines/grim/grim.cpp:601 engines/harold/metaengine.cpp:139
+#: engines/icb/icb.cpp:83 engines/icb/icb.cpp:167
 #: engines/igor/metaengine.cpp:125 engines/scumm/metaengine.cpp:1236
 #: engines/scumm/insane/mortimer/mortimer.cpp:94
 #: engines/twine/metaengine.cpp:444 engines/twine/metaengine.cpp:513
@@ -2791,7 +2795,7 @@ msgstr ""
 
 #: gui/options.cpp:2977 engines/engine.cpp:677
 #: engines/access/metaengine.cpp:325 engines/drascula/metaengine.cpp:255
-#: engines/harold/metaengine.cpp:89 engines/queen/metaengine.cpp:269
+#: engines/harold/metaengine.cpp:106 engines/queen/metaengine.cpp:269
 #: engines/sherlock/metaengine.cpp:410 engines/ultima/nuvie/metaengine.cpp:71
 msgid "Move"
 msgstr "Перенести"
@@ -3634,9 +3638,9 @@ msgstr "Движок графічних квестів"
 #: engines/sludge/keymapper_tables.h:358 engines/sludge/keymapper_tables.h:419
 #: engines/sludge/keymapper_tables.h:432 engines/sludge/keymapper_tables.h:544
 #: engines/supernova/metaengine.cpp:267 engines/tinsel/metaengine.cpp:335
-#: engines/titanic/metaengine.cpp:302 engines/ultima/ultima0/metaengine.cpp:48
-#: engines/ultima/ultima0/metaengine.cpp:71
-#: engines/ultima/ultima0/metaengine.cpp:85
+#: engines/titanic/metaengine.cpp:302 engines/ultima/ultima0/metaengine.cpp:52
+#: engines/ultima/ultima0/metaengine.cpp:75
+#: engines/ultima/ultima0/metaengine.cpp:89
 #: engines/ultima/ultima1/metaengine.cpp:69
 #: engines/ultima/ultima1/metaengine.cpp:100
 #: engines/ultima/ultima2/metaengine.cpp:69
@@ -3992,7 +3996,7 @@ msgstr "ПОМИЛКА: Не вдалося скопіювати збереже�
 
 #: engines/engine.cpp:715 engines/savestate.cpp:103
 #: backends/platform/ios7/ios7_osys_main.cpp:269 engines/mm/xeen/saves.cpp:293
-#: engines/sky/metaengine.cpp:218
+#: engines/sky/metaengine.cpp:222
 msgid "Autosave"
 msgstr "Автозбереження"
 
@@ -4153,7 +4157,7 @@ msgstr "Мапа клавіш гри за замовчунням"
 #: engines/tinsel/metaengine.cpp:246 engines/toon/metaengine.cpp:86
 #: engines/touche/metaengine.cpp:123 engines/trecision/metaengine.cpp:125
 #: engines/tsage/metaengine.cpp:178 engines/tucker/metaengine.cpp:172
-#: engines/ultima/ultima0/metaengine.cpp:180
+#: engines/ultima/ultima0/metaengine.cpp:186
 #: engines/ultima/ultima1/metaengine.cpp:188
 #: engines/ultima/ultima2/metaengine.cpp:151
 #: engines/ultima/ultima3/metaengine.cpp:151
@@ -4191,7 +4195,7 @@ msgstr "Середній клік"
 #: engines/sword1/metaengine.cpp:277 engines/tinsel/metaengine.cpp:252
 #: engines/toon/metaengine.cpp:92 engines/touche/metaengine.cpp:129
 #: engines/trecision/metaengine.cpp:131 engines/tsage/metaengine.cpp:184
-#: engines/tucker/metaengine.cpp:178 engines/ultima/ultima0/metaengine.cpp:186
+#: engines/tucker/metaengine.cpp:178 engines/ultima/ultima0/metaengine.cpp:192
 #: engines/ultima/ultima1/metaengine.cpp:194
 #: engines/ultima/ultima2/metaengine.cpp:157
 #: engines/ultima/ultima3/metaengine.cpp:157
@@ -4211,8 +4215,8 @@ msgstr "Правий клік"
 #: engines/hypno/metaengine.cpp:456 engines/icb/icb.cpp:137
 #: engines/icb/icb.cpp:203 engines/igor/metaengine.cpp:119
 #: engines/mohawk/myst.cpp:595 engines/mohawk/riven.cpp:876
-#: engines/ngi/metaengine.cpp:184 engines/scumm/insane/mortimer/mortimer.cpp:75
-#: engines/sky/metaengine.cpp:126 engines/sludge/keymapper_tables.h:55
+#: engines/ngi/metaengine.cpp:196 engines/scumm/insane/mortimer/mortimer.cpp:75
+#: engines/sky/metaengine.cpp:130 engines/sludge/keymapper_tables.h:55
 #: engines/sludge/keymapper_tables.h:128 engines/sludge/keymapper_tables.h:190
 #: engines/sludge/keymapper_tables.h:246 engines/sludge/keymapper_tables.h:265
 #: engines/sludge/keymapper_tables.h:462 engines/sludge/keymapper_tables.h:493
@@ -4223,8 +4227,8 @@ msgid "Pause"
 msgstr "Пауза"
 
 #: engines/metaengine.cpp:120 engines/harvester/metaengine.cpp:93
-#: engines/hollywood/runaway/engine.cpp:909 engines/igor/metaengine.cpp:98
-#: engines/parallaction/metaengine.cpp:165
+#: engines/hollywood/runaway/runaway1/engine.cpp:787
+#: engines/igor/metaengine.cpp:98 engines/parallaction/metaengine.cpp:165
 #: engines/scumm/insane/mortimer/mortimer.cpp:79
 #: engines/ultima/ultima8/metaengine.cpp:47
 msgid "Game menu"
@@ -4249,8 +4253,8 @@ msgstr "Меню гри"
 msgid "Skip"
 msgstr "Пропустити"
 
-#: engines/metaengine.cpp:134 engines/hollywood/runaway/engine.cpp:931
-#: engines/sky/metaengine.cpp:121 engines/supernova/metaengine.cpp:315
+#: engines/metaengine.cpp:134 engines/hollywood/runaway/runaway1/engine.cpp:809
+#: engines/sky/metaengine.cpp:125 engines/supernova/metaengine.cpp:315
 msgid "Skip line"
 msgstr "Пропустити рядок"
 
@@ -4264,15 +4268,15 @@ msgstr "Діалог предиктивного вводу"
 #: engines/metaengine.cpp:146 engines/bladerunner/metaengine.cpp:273
 #: engines/griffon/metaengine.cpp:115 engines/grim/grim.cpp:562
 #: engines/grim/grim.cpp:662 engines/igor/metaengine.cpp:117
-#: engines/sky/metaengine.cpp:101 engines/wintermute/keymapper_tables.h:57
+#: engines/sky/metaengine.cpp:105 engines/wintermute/keymapper_tables.h:57
 msgid "Confirm"
 msgstr "Підтвердити"
 
-#: engines/metaengine.cpp:449
+#: engines/metaengine.cpp:453
 msgid "Autosave on"
 msgstr "Автозбереження увімкнено"
 
-#: engines/metaengine.cpp:449
+#: engines/metaengine.cpp:453
 msgid "Autosave off"
 msgstr "Автозбереження вимкнено"
 
@@ -4522,7 +4526,7 @@ msgid "Display keyboard"
 msgstr "Показати клавіатуру"
 
 #: backends/events/default/default-events.cpp:373
-#: engines/ngi/metaengine.cpp:197
+#: engines/ngi/metaengine.cpp:209
 msgid "Toggle mute"
 msgstr "Перемкнути звук"
 
@@ -5145,12 +5149,12 @@ msgstr "Y"
 #: backends/platform/sdl/opendingux/opendingux.cpp:57
 #: backends/platform/sdl/ps3/ps3.cpp:50 backends/platform/sdl/psp2/psp2.cpp:52
 #: engines/bagel/metaengine.cpp:64 engines/efh/metaengine.cpp:397
-#: engines/got/metaengine.cpp:76 engines/hypno/metaengine.cpp:449
-#: engines/mm/mm1/metaengine.cpp:50 engines/mm/mm1/metaengine.cpp:72
-#: engines/mm/mm1/metaengine.cpp:129 engines/sherlock/metaengine.cpp:660
-#: engines/sherlock/metaengine.cpp:672 engines/sherlock/metaengine.cpp:1014
-#: engines/supernova/metaengine.cpp:303 engines/titanic/metaengine.cpp:233
-#: engines/ultima/ultima0/metaengine.cpp:47
+#: engines/got/metaengine.cpp:76 engines/harold/metaengine.cpp:140
+#: engines/hypno/metaengine.cpp:449 engines/mm/mm1/metaengine.cpp:50
+#: engines/mm/mm1/metaengine.cpp:72 engines/mm/mm1/metaengine.cpp:129
+#: engines/sherlock/metaengine.cpp:660 engines/sherlock/metaengine.cpp:672
+#: engines/sherlock/metaengine.cpp:1014 engines/supernova/metaengine.cpp:303
+#: engines/titanic/metaengine.cpp:233 engines/ultima/ultima0/metaengine.cpp:51
 msgid "Select"
 msgstr "Вибір"
 
@@ -6646,7 +6650,7 @@ msgstr ""
 #: engines/igor/metaengine.cpp:80 engines/illusions/metaengine.cpp:89
 #: engines/lab/metaengine.cpp:149 engines/lure/metaengine.cpp:168
 #: engines/made/metaengine.cpp:136 engines/mads/metaengine.cpp:264
-#: engines/neverhood/metaengine.cpp:185 engines/ngi/metaengine.cpp:159
+#: engines/neverhood/metaengine.cpp:185 engines/ngi/metaengine.cpp:167
 #: engines/petka/metaengine.cpp:113 engines/prince/metaengine.cpp:227
 #: engines/private/metaengine.cpp:138 engines/queen/metaengine.cpp:146
 #: engines/sherlock/metaengine.cpp:313 engines/stark/metaengine.cpp:184
@@ -6784,7 +6788,7 @@ msgstr "Отримати"
 #: engines/scumm/help.cpp:201 engines/scumm/help.cpp:216
 #: engines/scumm/help.cpp:227 engines/scumm/help.cpp:253
 #: engines/sherlock/metaengine.cpp:440 engines/sherlock/metaengine.cpp:561
-#: engines/sky/metaengine.cpp:95 engines/sludge/keymapper_tables.h:336
+#: engines/sky/metaengine.cpp:99 engines/sludge/keymapper_tables.h:336
 #: engines/supernova/metaengine.cpp:356 engines/tot/metaengine.cpp:139
 #: engines/tsage/metaengine.cpp:211 engines/twp/metaengine.cpp:185
 #: engines/ultima/ultima4/metaengine.cpp:74
@@ -6826,7 +6830,8 @@ msgstr "Взяти"
 #: engines/dragons/metaengine.cpp:147 engines/drascula/metaengine.cpp:218
 #: engines/griffon/metaengine.cpp:152 engines/grim/grim.cpp:544
 #: engines/grim/grim.cpp:644 engines/harvester/metaengine.cpp:92
-#: engines/hdb/metaengine.cpp:251 engines/hollywood/runaway/engine.cpp:920
+#: engines/hdb/metaengine.cpp:251
+#: engines/hollywood/runaway/runaway1/engine.cpp:798
 #: engines/hpl1/metaengine.cpp:94 engines/icb/icb.cpp:101
 #: engines/icb/icb.cpp:179 engines/macs2/metaengine.cpp:64
 #: engines/petka/metaengine.cpp:173 engines/phoenixvr/metaengine.cpp:82
@@ -6847,7 +6852,7 @@ msgid "Climb"
 msgstr "Піднятися"
 
 #: engines/access/metaengine.cpp:381 engines/bbvs/metaengine.cpp:142
-#: engines/freescape/games/castle/castle.cpp:577
+#: engines/freescape/games/castle/castle.cpp:590
 #: engines/petka/metaengine.cpp:137 engines/scumm/help.cpp:225
 #: engines/tsage/metaengine.cpp:201
 msgid "Walk"
@@ -6979,7 +6984,7 @@ msgstr ""
 #: engines/neverhood/dialogs.cpp:47 engines/pelrock/metaengine.cpp:35
 #: engines/phoenixvr/metaengine.cpp:47 engines/sci/detection_options.h:118
 #: engines/sherlock/metaengine.cpp:47 engines/toltecs/metaengine.cpp:44
-#: engines/trecision/metaengine.cpp:41 engines/ultima/metaengine.cpp:69
+#: engines/trecision/metaengine.cpp:41 engines/ultima/metaengine.cpp:74
 #: engines/waynesworld/metaengine.cpp:37 engines/zvision/metaengine.cpp:42
 msgid "Use original save/load screens"
 msgstr "Використовувати ориг. екрани збереження/завантаження"
@@ -6995,7 +7000,7 @@ msgstr "Використовувати ориг. екрани збереженн
 #: engines/neverhood/dialogs.cpp:48 engines/pelrock/metaengine.cpp:36
 #: engines/phoenixvr/metaengine.cpp:48 engines/sci/detection_options.h:119
 #: engines/sherlock/metaengine.cpp:48 engines/toltecs/metaengine.cpp:45
-#: engines/trecision/metaengine.cpp:42 engines/ultima/metaengine.cpp:70
+#: engines/trecision/metaengine.cpp:42 engines/ultima/metaengine.cpp:75
 #: engines/waynesworld/metaengine.cpp:38 engines/zvision/metaengine.cpp:43
 msgid "Use the original save/load screens instead of the ScummVM ones"
 msgstr ""
@@ -7254,7 +7259,7 @@ msgstr "Перемнути звукові ефекти"
 
 #. I18N: Speeds up the game to twice its normal speed
 #: engines/agos/metaengine.cpp:204 engines/igor/metaengine.cpp:120
-#: engines/queen/metaengine.cpp:192 engines/sky/metaengine.cpp:131
+#: engines/queen/metaengine.cpp:192 engines/sky/metaengine.cpp:135
 #: engines/teenagent/metaengine.cpp:239 engines/touche/metaengine.cpp:171
 msgid "Toggle fast mode"
 msgstr "Перемкнути швидкий режим"
@@ -7272,7 +7277,7 @@ msgstr "Повернутися назад"
 #: engines/kyra/engine/lol.cpp:517 engines/lab/metaengine.cpp:257
 #: engines/mm/mm1/metaengine.cpp:134 engines/mohawk/riven.cpp:901
 #: engines/pegasus/pegasus.cpp:2740 engines/twine/metaengine.cpp:353
-#: engines/ultima/ultima0/metaengine.cpp:80
+#: engines/ultima/ultima0/metaengine.cpp:84
 #: engines/ultima/ultima8/metaengine.cpp:48
 #: engines/wintermute/keymapper_tables.h:198
 #: engines/wintermute/keymapper_tables.h:778
@@ -7287,7 +7292,7 @@ msgstr "Повернутися вліво"
 #: engines/kyra/engine/lol.cpp:518 engines/lab/metaengine.cpp:271
 #: engines/mm/mm1/metaengine.cpp:135 engines/mohawk/riven.cpp:907
 #: engines/pegasus/pegasus.cpp:2747 engines/twine/metaengine.cpp:346
-#: engines/ultima/ultima0/metaengine.cpp:81
+#: engines/ultima/ultima0/metaengine.cpp:85
 #: engines/ultima/ultima8/metaengine.cpp:49
 #: engines/wintermute/keymapper_tables.h:204
 #: engines/wintermute/keymapper_tables.h:783
@@ -7558,7 +7563,7 @@ msgstr "Чи слід лінійно фільтрувати текстури"
 #: engines/alcachofa/metaengine.cpp:98 engines/cine/metaengine.cpp:347
 #: engines/freescape/games/3dck/ui.cpp:34
 #: engines/freescape/games/3dck/zx.cpp:51
-#: engines/freescape/games/castle/castle.cpp:594
+#: engines/freescape/games/castle/castle.cpp:607
 msgid "Activate"
 msgstr "Активувати"
 
@@ -7715,14 +7720,14 @@ msgstr "Чіт для ока Soldier 714"
 #: engines/bagel/metaengine.cpp:59 engines/bagel/metaengine.cpp:65
 #: engines/bbvs/metaengine.cpp:111 engines/cruise/metaengine.cpp:223
 #: engines/freescape/movement.cpp:117 engines/got/metaengine.cpp:78
-#: engines/harold/metaengine.cpp:76 engines/hugo/metaengine.cpp:197
-#: engines/igor/metaengine.cpp:116 engines/lure/metaengine.cpp:209
-#: engines/mads/metaengine.cpp:282 engines/mm/mm1/metaengine.cpp:42
-#: engines/mm/mm1/metaengine.cpp:48 engines/mm/mm1/metaengine.cpp:70
-#: engines/saga/metaengine.cpp:328 engines/tinsel/metaengine.cpp:258
-#: engines/tsage/metaengine.cpp:190 engines/tucker/metaengine.cpp:221
-#: engines/twine/metaengine.cpp:388 engines/ultima/ultima0/metaengine.cpp:40
-#: engines/vcruise/metaengine.cpp:164 engines/wintermute/keymapper_tables.h:63
+#: engines/hugo/metaengine.cpp:197 engines/igor/metaengine.cpp:116
+#: engines/lure/metaengine.cpp:209 engines/mads/metaengine.cpp:282
+#: engines/mm/mm1/metaengine.cpp:42 engines/mm/mm1/metaengine.cpp:48
+#: engines/mm/mm1/metaengine.cpp:70 engines/saga/metaengine.cpp:328
+#: engines/tinsel/metaengine.cpp:258 engines/tsage/metaengine.cpp:190
+#: engines/tucker/metaengine.cpp:221 engines/twine/metaengine.cpp:388
+#: engines/ultima/ultima0/metaengine.cpp:44 engines/vcruise/metaengine.cpp:164
+#: engines/wintermute/keymapper_tables.h:63
 msgid "Escape"
 msgstr "Втікти"
 
@@ -8013,10 +8018,10 @@ msgstr "Перемкнути приватність підказок"
 #: engines/cge/metaengine.cpp:221 engines/cge2/metaengine.cpp:235
 #: engines/dgds/metaengine.cpp:79 engines/dm/metaengine.cpp:120
 #: engines/drascula/metaengine.cpp:285 engines/efh/metaengine.cpp:272
-#: engines/freescape/games/castle/castle.cpp:539
+#: engines/freescape/games/castle/castle.cpp:552
 #: engines/freescape/games/dark/dark.cpp:236
 #: engines/freescape/games/driller/driller.cpp:121
-#: engines/freescape/games/eclipse/eclipse.cpp:337
+#: engines/freescape/games/eclipse/eclipse.cpp:369
 #: engines/hopkins/metaengine.cpp:263 engines/hugo/metaengine.cpp:165
 #: engines/lure/metaengine.cpp:191 engines/made/metaengine.cpp:196
 #: engines/mads/metaengine.cpp:295 engines/mohawk/myst.cpp:583
@@ -8028,7 +8033,8 @@ msgstr "Перемкнути приватність підказок"
 #: engines/stark/metaengine.cpp:208 engines/tetraedge/metaengine.cpp:110
 #: engines/titanic/metaengine.cpp:199 engines/toltecs/metaengine.cpp:234
 #: engines/toon/metaengine.cpp:112 engines/trecision/metaengine.cpp:169
-#: engines/tsage/metaengine.cpp:242 engines/ultima/ultima1/metaengine.cpp:41
+#: engines/tsage/metaengine.cpp:242 engines/ultima/ultima0/metaengine.cpp:40
+#: engines/ultima/ultima1/metaengine.cpp:41
 #: engines/ultima/ultima2/metaengine.cpp:41
 #: engines/ultima/ultima3/metaengine.cpp:41
 #: engines/ultima/ultima8/metaengine.cpp:44 engines/vcruise/metaengine.cpp:175
@@ -8044,10 +8050,10 @@ msgstr "Зберегти гру"
 #: engines/cge/metaengine.cpp:227 engines/cge2/metaengine.cpp:241
 #: engines/dgds/metaengine.cpp:78 engines/drascula/metaengine.cpp:260
 #: engines/efh/metaengine.cpp:279 engines/efh/metaengine.cpp:613
-#: engines/freescape/games/castle/castle.cpp:544
+#: engines/freescape/games/castle/castle.cpp:557
 #: engines/freescape/games/dark/dark.cpp:241
 #: engines/freescape/games/driller/driller.cpp:126
-#: engines/freescape/games/eclipse/eclipse.cpp:342
+#: engines/freescape/games/eclipse/eclipse.cpp:374
 #: engines/hopkins/metaengine.cpp:269 engines/made/metaengine.cpp:202
 #: engines/mohawk/myst_stacks/menu.cpp:283
 #: engines/mohawk/riven_stacks/aspit.cpp:349 engines/pegasus/pegasus.cpp:2831
@@ -8094,10 +8100,10 @@ msgstr "База даних доказів"
 #: engines/bladerunner/metaengine.cpp:375 engines/cruise/metaengine.cpp:229
 #: engines/darkseed/metaengine.cpp:60 engines/dragons/metaengine.cpp:223
 #: engines/efh/metaengine.cpp:373 engines/efh/metaengine.cpp:619
-#: engines/freescape/games/castle/castle.cpp:552
+#: engines/freescape/games/castle/castle.cpp:565
 #: engines/freescape/games/dark/dark.cpp:246
 #: engines/freescape/games/driller/driller.cpp:131
-#: engines/freescape/games/eclipse/eclipse.cpp:347
+#: engines/freescape/games/eclipse/eclipse.cpp:379
 #: engines/mads/metaengine.cpp:351 engines/phoenixvr/metaengine.cpp:89
 #: engines/saga/metaengine.cpp:437 engines/sherlock/metaengine.cpp:359
 #: engines/sherlock/metaengine.cpp:618 engines/sherlock/metaengine.cpp:852
@@ -8226,7 +8232,7 @@ msgstr "Глянути направо"
 #: engines/kyra/engine/eobcommon.cpp:379 engines/kyra/engine/lol.cpp:513
 #: engines/mohawk/riven.cpp:881 engines/titanic/metaengine.cpp:336
 #: engines/titanic/metaengine.cpp:378 engines/twine/metaengine.cpp:332
-#: engines/ultima/ultima0/metaengine.cpp:78
+#: engines/ultima/ultima0/metaengine.cpp:82
 #: engines/ultima/ultima8/metaengine.cpp:50
 #: engines/wintermute/keymapper_tables.h:186
 #: engines/wintermute/keymapper_tables.h:768
@@ -8304,7 +8310,7 @@ msgstr ""
 "наступному запуску гри.\n"
 
 #: engines/buried/saveload.cpp:179 engines/mtropolis/saveload.cpp:158
-#: engines/nancy/nancy.cpp:1308 engines/tot/saveload.cpp:269
+#: engines/nancy/nancy.cpp:1315 engines/tot/saveload.cpp:269
 #: engines/vcruise/vcruise.cpp:356
 msgid "Saved game was created with a newer version of ScummVM. Unable to load."
 msgstr ""
@@ -8587,18 +8593,18 @@ msgid "Strafe right"
 msgstr "Стрейфувати направо"
 
 #: engines/colony/metaengine.cpp:138 engines/freescape/games/3dck/zx.cpp:49
-#: engines/freescape/games/castle/castle.cpp:562
+#: engines/freescape/games/castle/castle.cpp:575
 #: engines/freescape/games/dark/dark.cpp:262
 #: engines/freescape/games/driller/driller.cpp:145
-#: engines/freescape/games/eclipse/eclipse.cpp:360
+#: engines/freescape/games/eclipse/eclipse.cpp:392
 msgid "Rotate left"
 msgstr "Обертання наліво"
 
 #: engines/colony/metaengine.cpp:143 engines/freescape/games/3dck/zx.cpp:50
-#: engines/freescape/games/castle/castle.cpp:567
+#: engines/freescape/games/castle/castle.cpp:580
 #: engines/freescape/games/dark/dark.cpp:267
 #: engines/freescape/games/driller/driller.cpp:150
-#: engines/freescape/games/eclipse/eclipse.cpp:365
+#: engines/freescape/games/eclipse/eclipse.cpp:397
 msgid "Rotate right"
 msgstr "Обертання направо"
 
@@ -8607,8 +8613,8 @@ msgid "Look behind"
 msgstr "Глянути позаду"
 
 #: engines/colony/metaengine.cpp:163
-#: engines/freescape/games/castle/castle.cpp:589
-#: engines/freescape/games/eclipse/eclipse.cpp:403
+#: engines/freescape/games/castle/castle.cpp:602
+#: engines/freescape/games/eclipse/eclipse.cpp:435
 msgid "Face forward"
 msgstr "Повернутись уперед"
 
@@ -8688,7 +8694,7 @@ msgid "Show the original language setup screen every time the game starts"
 msgstr ""
 
 #: engines/comfy/metaengine.cpp:49 engines/hypno/metaengine.cpp:203
-#: engines/lab/metaengine.cpp:209 engines/ngi/metaengine.cpp:217
+#: engines/lab/metaengine.cpp:209 engines/ngi/metaengine.cpp:229
 #: engines/sherlock/metaengine.cpp:872 engines/teenagent/metaengine.cpp:232
 #: engines/toon/metaengine.cpp:98 engines/voyeur/metaengine.cpp:235
 msgid "Skip intro"
@@ -8828,7 +8834,7 @@ msgstr "Говорити / Взаємодіяти"
 #: engines/crab/input/input.cpp:125 engines/efh/metaengine.cpp:487
 #: engines/efh/metaengine.cpp:512 engines/griffon/metaengine.cpp:145
 #: engines/mm/mm1/metaengine.cpp:97 engines/scumm/metaengine.cpp:1262
-#: engines/ultima/ultima0/metaengine.cpp:82
+#: engines/ultima/ultima0/metaengine.cpp:86
 #: engines/ultima/ultima1/metaengine.cpp:57
 #: engines/ultima/ultima1/metaengine.cpp:88
 #: engines/ultima/ultima2/metaengine.cpp:53
@@ -9122,7 +9128,7 @@ msgstr ""
 msgid "Skip intro / Exit map or inventory"
 msgstr "Пропустити вступ / Вийти з мапи чи з інвентарю"
 
-#: engines/draci/metaengine.cpp:218 engines/ngi/metaengine.cpp:240
+#: engines/draci/metaengine.cpp:218 engines/ngi/metaengine.cpp:252
 msgid "Open map"
 msgstr "Відкрити мапу"
 
@@ -9457,8 +9463,8 @@ msgstr "Вдягти"
 msgid "Give"
 msgstr "Дати"
 
-#: engines/efh/metaengine.cpp:447 engines/ultima/ultima0/metaengine.cpp:70
-#: engines/ultima/ultima0/metaengine.cpp:84
+#: engines/efh/metaengine.cpp:447 engines/ultima/ultima0/metaengine.cpp:74
+#: engines/ultima/ultima0/metaengine.cpp:88
 msgid "Info"
 msgstr "Інфо"
 
@@ -9492,7 +9498,7 @@ msgstr "Захищати"
 
 #. I18N: Run is a movement type
 #. I18N: Action in In Cold Blood
-#: engines/efh/metaengine.cpp:530 engines/freescape/games/castle/castle.cpp:572
+#: engines/efh/metaengine.cpp:530 engines/freescape/games/castle/castle.cpp:585
 #: engines/grim/grim.cpp:524 engines/grim/grim.cpp:619
 #: engines/hpl1/metaengine.cpp:82 engines/icb/icb.cpp:131
 #: engines/icb/icb.cpp:197 engines/ultima/ultima8/metaengine.cpp:56
@@ -9751,33 +9757,33 @@ msgstr "Повзання"
 msgid "Restart"
 msgstr "Гра с початку"
 
-#: engines/freescape/games/castle/castle.cpp:529
+#: engines/freescape/games/castle/castle.cpp:542
 msgid "Select prince"
 msgstr "Вибрати Принца"
 
-#: engines/freescape/games/castle/castle.cpp:534
+#: engines/freescape/games/castle/castle.cpp:547
 msgid "Select princess"
 msgstr "Вибрати Принцесу"
 
-#: engines/freescape/games/castle/castle.cpp:557
+#: engines/freescape/games/castle/castle.cpp:570
 #, fuzzy
 #| msgid "Toggle sound effects"
 msgid "Toggle music/sound effects"
 msgstr "Перемнути звукові ефекти"
 
-#: engines/freescape/games/castle/castle.cpp:557
+#: engines/freescape/games/castle/castle.cpp:570
 #: engines/freescape/games/dark/dark.cpp:256
 #: engines/freescape/games/driller/driller.cpp:139
-#: engines/freescape/games/eclipse/eclipse.cpp:355
+#: engines/freescape/games/eclipse/eclipse.cpp:387
 #: engines/hugo/metaengine.cpp:154
 msgid "Toggle sound"
 msgstr "Перемкнути звук"
 
-#: engines/freescape/games/castle/castle.cpp:583
+#: engines/freescape/games/castle/castle.cpp:596
 msgid "Crawl"
 msgstr "Повзти"
 
-#: engines/freescape/games/castle/castle.cpp:600
+#: engines/freescape/games/castle/castle.cpp:613
 msgid "Run (hold)"
 msgstr "Бігти (утримуйте)"
 
@@ -9841,32 +9847,32 @@ msgid "Collect drilling rig"
 msgstr "Взяти обладнання буріння"
 
 #. I18N: Illustrates the angle at which you turn left or right.
-#: engines/freescape/games/eclipse/eclipse.cpp:371
+#: engines/freescape/games/eclipse/eclipse.cpp:403
 msgid "Change angle"
 msgstr "Змінити кут"
 
 #. I18N: STEP SIZE: Measures the size of one movement in the direction you are facing (1-250 standard distance units (SDUs))
-#: engines/freescape/games/eclipse/eclipse.cpp:377
+#: engines/freescape/games/eclipse/eclipse.cpp:409
 msgid "Change step size"
 msgstr "Змінити розмір кроку"
 
-#: engines/freescape/games/eclipse/eclipse.cpp:383
+#: engines/freescape/games/eclipse/eclipse.cpp:415
 msgid "Sprint (hold)"
 msgstr "Спринт (утримуйте)"
 
-#: engines/freescape/games/eclipse/eclipse.cpp:391
+#: engines/freescape/games/eclipse/eclipse.cpp:423
 msgid "Toggle height"
 msgstr "Перемкнути висоту"
 
 #. I18N: Action of hero party in Might & Magic 1
-#: engines/freescape/games/eclipse/eclipse.cpp:397
+#: engines/freescape/games/eclipse/eclipse.cpp:429
 #: engines/kyra/engine/lol.cpp:519 engines/mm/mm1/metaengine.cpp:147
 #: engines/ultima/nuvie/metaengine.cpp:195
 #: engines/ultima/nuvie/metaengine.cpp:200
 msgid "Rest"
 msgstr "Відпочити"
 
-#: engines/freescape/games/eclipse/eclipse.cpp:408
+#: engines/freescape/games/eclipse/eclipse.cpp:440
 msgid "Toggle flashlight"
 msgstr "Перемкнути ліхтарик"
 
@@ -10718,59 +10724,77 @@ msgstr ""
 msgid "Original"
 msgstr "<оригінал>"
 
-#: engines/harold/metaengine.cpp:67
+#: engines/harold/metaengine.cpp:79
 msgid "J.B. Harold: Blue Chicago Blues"
 msgstr ""
 
-#: engines/harold/metaengine.cpp:83
+#: engines/harold/metaengine.cpp:87
+#, fuzzy
+#| msgid "System menu"
+msgid "Back / System menu"
+msgstr "Системне меню"
+
+#: engines/harold/metaengine.cpp:94
 #, fuzzy
 #| msgid "Skip / back"
 msgid "Skip / Advance"
 msgstr "Пропустити / назад"
 
-#: engines/harold/metaengine.cpp:99
+#: engines/harold/metaengine.cpp:100
+#, fuzzy
+#| msgid "Pause game"
+msgid "Pause / Resume"
+msgstr "Пауза гри"
+
+#: engines/harold/metaengine.cpp:116
 #, fuzzy
 #| msgid "Select choice 1"
 msgid "Choice 1"
 msgstr "Вибрати Опцію 1"
 
-#: engines/harold/metaengine.cpp:99
+#: engines/harold/metaengine.cpp:116
 #, fuzzy
 #| msgid "Select choice 2"
 msgid "Choice 2"
 msgstr "Вибрати Опцію 2"
 
-#: engines/harold/metaengine.cpp:99
+#: engines/harold/metaengine.cpp:116
 #, fuzzy
 #| msgid "Select choice 3"
 msgid "Choice 3"
 msgstr "Вибрати Опцію 3"
 
-#: engines/harold/metaengine.cpp:100
+#: engines/harold/metaengine.cpp:117
 #, fuzzy
 #| msgid "Select choice 4"
 msgid "Choice 4"
 msgstr "Вибрати Опцію 4"
 
-#: engines/harold/metaengine.cpp:100
+#: engines/harold/metaengine.cpp:117
 #, fuzzy
 #| msgid "Select choice 5"
 msgid "Choice 5"
 msgstr "Вибрати Опцію 5"
 
-#: engines/harold/metaengine.cpp:100
+#: engines/harold/metaengine.cpp:117
 #, fuzzy
 #| msgid "Select choice 6"
 msgid "Choice 6"
 msgstr "Вибрати Опцію 6"
 
-#: engines/harold/metaengine.cpp:101
+#: engines/harold/metaengine.cpp:118
 msgid "Choice 7"
 msgstr ""
 
-#: engines/harold/metaengine.cpp:101
+#: engines/harold/metaengine.cpp:118
 msgid "Choice 8"
 msgstr ""
+
+#: engines/harold/metaengine.cpp:128
+#, fuzzy
+#| msgid "Behavior action"
+msgid "Navigation"
+msgstr "Дія поведінки"
 
 #: engines/harvester/metaengine.cpp:37
 msgid "Enable gore"
@@ -10878,40 +10902,46 @@ msgstr "Додати аудиторію у студію"
 msgid "Pan voices and footsteps according to their positions on screen"
 msgstr ""
 
-#: engines/hollywood/runaway/engine.cpp:877
+#: engines/hollywood/runaway/runaway1/engine.cpp:391
+msgid "Cannot load the Runaway iOS speech cues."
+msgstr ""
+
+#: engines/hollywood/runaway/runaway1/engine.cpp:755
 #, fuzzy
 #| msgid "Perform default action"
 msgid "Perform action"
 msgstr "Дія за замовченням"
 
-#: engines/hollywood/runaway/engine.cpp:883
-#: engines/hollywood/runaway/engine.cpp:926
+#: engines/hollywood/runaway/runaway1/engine.cpp:761
+#: engines/hollywood/runaway/runaway1/engine.cpp:804
 #, fuzzy
 #| msgid "Next action"
 msgid "Next action / Cancel"
 msgstr "Наступна дія"
 
-#: engines/hollywood/runaway/engine.cpp:889 engines/sherlock/metaengine.cpp:578
+#: engines/hollywood/runaway/runaway1/engine.cpp:767
+#: engines/sherlock/metaengine.cpp:578
 msgid "Scroll left"
 msgstr "Прокрутка наліво"
 
-#: engines/hollywood/runaway/engine.cpp:894 engines/sherlock/metaengine.cpp:584
+#: engines/hollywood/runaway/runaway1/engine.cpp:772
+#: engines/sherlock/metaengine.cpp:584
 msgid "Scroll right"
 msgstr "Прокрутка направо"
 
-#: engines/hollywood/runaway/engine.cpp:899
+#: engines/hollywood/runaway/runaway1/engine.cpp:777
 #, fuzzy
 #| msgid "Scroll to top left"
 msgid "Scroll to the left edge"
 msgstr "Прокрутити до верху-вліво"
 
-#: engines/hollywood/runaway/engine.cpp:904
+#: engines/hollywood/runaway/runaway1/engine.cpp:782
 #, fuzzy
 #| msgid "Scroll to bottom right"
 msgid "Scroll to the right edge"
 msgstr "Прокрутити до низу-направо"
 
-#: engines/hollywood/runaway/engine.cpp:915
+#: engines/hollywood/runaway/runaway1/engine.cpp:793
 #, fuzzy
 #| msgid "Skip cutscene"
 msgid "Skip cutscene / Cancel action / Menu"
@@ -11171,6 +11201,7 @@ msgstr "Повторити останній рядок"
 
 #: engines/hugo/metaengine.cpp:172 engines/lure/metaengine.cpp:197
 #: engines/mads/metaengine.cpp:301 engines/tsage/metaengine.cpp:247
+#: engines/ultima/ultima0/metaengine.cpp:41
 #: engines/ultima/ultima1/metaengine.cpp:42
 #: engines/ultima/ultima2/metaengine.cpp:42
 #: engines/ultima/ultima3/metaengine.cpp:42
@@ -11277,7 +11308,7 @@ msgid "Add additional content that is not enabled the original implementation."
 msgstr "Додатковий контент, який було вимкнуто в оригінальній грі."
 
 #: engines/hypno/metaengine.cpp:129 engines/lab/metaengine.cpp:154
-#: engines/ngi/metaengine.cpp:161 engines/voyeur/metaengine.cpp:188
+#: engines/ngi/metaengine.cpp:169 engines/voyeur/metaengine.cpp:188
 msgid "Intro keymappings"
 msgstr "Мапа клавіш вступу"
 
@@ -11876,7 +11907,7 @@ msgstr ""
 msgid "Exit keymappings"
 msgstr "Мапа клавіш виходу"
 
-#: engines/lab/metaengine.cpp:155 engines/ngi/metaengine.cpp:160
+#: engines/lab/metaengine.cpp:155 engines/ngi/metaengine.cpp:168
 #: engines/sherlock/metaengine.cpp:339 engines/sherlock/metaengine.cpp:782
 msgid "Map keymappings"
 msgstr "Мапа клавіш мапи"
@@ -13110,7 +13141,7 @@ msgstr "Мапа клавіш меню управління збереження
 msgid "Pause menu keymappings"
 msgstr "Мапа клавіш меню паузи"
 
-#: engines/neverhood/metaengine.cpp:192 engines/ngi/metaengine.cpp:171
+#: engines/neverhood/metaengine.cpp:192 engines/ngi/metaengine.cpp:183
 #: engines/prince/metaengine.cpp:231 engines/queen/metaengine.cpp:180
 #: engines/sludge/keymapper_tables.h:86 engines/sludge/keymapper_tables.h:135
 #: engines/sludge/keymapper_tables.h:178 engines/sludge/keymapper_tables.h:214
@@ -13140,56 +13171,56 @@ msgstr "Пропустити всю сцену (працює лише в дея�
 msgid "Confirm the selected save / new save name"
 msgstr "Підтвердьте вибране збереження / нове ім'я збереження"
 
-#: engines/ngi/fullpipe/mobile/platformservices.cpp:45
+#: engines/ngi/adv/fullpipe/mobile/platformservices.cpp:51
 #, fuzzy
 #| msgid "Game not implemented"
 msgid "Not implemented"
 msgstr "Гру не реалізовано"
 
-#: engines/ngi/metaengine.cpp:80
+#: engines/ngi/metaengine.cpp:85
 #, fuzzy
 #| msgid "Widescreen mod"
 msgid "Widescreen mode"
 msgstr "Мод для широкого екрану"
 
-#: engines/ngi/metaengine.cpp:81
+#: engines/ngi/metaengine.cpp:86
 msgid ""
 "Show a 16:9 screen with more of the scenery on both sides instead of the 4:3 "
 "game area"
 msgstr ""
 
-#: engines/ngi/metaengine.cpp:162
+#: engines/ngi/metaengine.cpp:170
 msgid "Credits keymappings"
 msgstr "Мапа клавіш титрів"
 
 #. I18N: Keymap for various dialogs such as save game dialog.
-#: engines/ngi/metaengine.cpp:164
+#: engines/ngi/metaengine.cpp:172
 msgid "Dialog keymappings"
 msgstr "Мапа клавіш діалогу"
 
-#: engines/ngi/metaengine.cpp:177
+#: engines/ngi/metaengine.cpp:189
 msgid "Deselect item"
 msgstr "Скасувати вибір елемента"
 
 #. I18N: Stops all currently playing sounds.
-#: engines/ngi/metaengine.cpp:191
+#: engines/ngi/metaengine.cpp:203
 msgid "Stop sounds"
 msgstr "Зупинити звуки"
 
-#: engines/ngi/metaengine.cpp:203 engines/teenagent/metaengine.cpp:226
+#: engines/ngi/metaengine.cpp:215 engines/teenagent/metaengine.cpp:226
 msgid "Toggle inventory"
 msgstr "Перемкнути інвентар"
 
-#: engines/ngi/metaengine.cpp:225
+#: engines/ngi/metaengine.cpp:237
 msgid "Skip credits"
 msgstr "Пропустити титри"
 
 #. I18N: Closes any open dialogs, such as save game dialog.
-#: engines/ngi/metaengine.cpp:232
+#: engines/ngi/metaengine.cpp:244
 msgid "Close dialog"
 msgstr "Закрити діалог"
 
-#: engines/ngi/metaengine.cpp:246
+#: engines/ngi/metaengine.cpp:258
 msgid "Close map"
 msgstr "Закрити мапу"
 
@@ -15034,7 +15065,7 @@ msgid ""
 "unused crash and repair animations"
 msgstr ""
 
-#: engines/scumm/metaengine.cpp:999 engines/ultima/metaengine.cpp:102
+#: engines/scumm/metaengine.cpp:999 engines/ultima/metaengine.cpp:107
 msgid "Enable cheats"
 msgstr "Ввімкнути чіти"
 
@@ -15928,31 +15959,31 @@ msgstr "Перейти до попередньої опції діалогу"
 msgid "The \"sky.cpt\" engine data file has an incorrect size."
 msgstr "Файл даних движка sky.cpt має неправильний розмір."
 
-#: engines/sky/metaengine.cpp:89
+#: engines/sky/metaengine.cpp:93
 msgid "Walk / Look / Talk"
 msgstr "Ходити / Дивитись / Говорити"
 
-#: engines/sky/metaengine.cpp:107
+#: engines/sky/metaengine.cpp:111
 msgid "Skip / Close"
 msgstr "Пропустити / Закрити"
 
-#: engines/sky/metaengine.cpp:115
+#: engines/sky/metaengine.cpp:119
 msgid "Open control panel"
 msgstr "Відкрити панель керування"
 
-#: engines/sky/metaengine.cpp:136
+#: engines/sky/metaengine.cpp:140
 msgid "Toggle really fast mode"
 msgstr "Перемкнути дуже швидкий режим"
 
-#: engines/sky/metaengine.cpp:156
+#: engines/sky/metaengine.cpp:160
 msgid "Floppy intro"
 msgstr "Вступ з флоппі-версії"
 
-#: engines/sky/metaengine.cpp:157
+#: engines/sky/metaengine.cpp:161
 msgid "Use the floppy version's intro (CD version only)"
 msgstr "Використовувати введення з флоппі-версії (тільки для CD версії гри)"
 
-#: engines/sky/metaengine.cpp:237
+#: engines/sky/metaengine.cpp:241
 msgid "WARNING: Deleting the autosave slot is not supported by this engine"
 msgstr "УВАГА: Видалення слоту автозбереження не підтримується цим движком"
 
@@ -16194,11 +16225,11 @@ msgstr ""
 "Лінійна фільтрація згладжує фонові зображення у повноекранному режимі за "
 "рахунок втрати деяких деталей."
 
-#: engines/stark/metaengine.cpp:63 engines/ultima/metaengine.cpp:157
+#: engines/stark/metaengine.cpp:63 engines/ultima/metaengine.cpp:162
 msgid "Enable font anti-aliasing"
 msgstr "Ввімкнути згладжування шрифтів"
 
-#: engines/stark/metaengine.cpp:64 engines/ultima/metaengine.cpp:158
+#: engines/stark/metaengine.cpp:64 engines/ultima/metaengine.cpp:163
 msgid "When font anti-aliasing is enabled, the text is smoother."
 msgstr "Якщо згладжування увімкнено, текст стає гладкішим."
 
@@ -16513,7 +16544,8 @@ msgstr ""
 msgid "Additional options:"
 msgstr "Додаткові налаштування:"
 
-#: engines/sword1/metaengine.cpp:301 engines/ultima/ultima1/metaengine.cpp:44
+#: engines/sword1/metaengine.cpp:301 engines/ultima/ultima0/metaengine.cpp:43
+#: engines/ultima/ultima1/metaengine.cpp:44
 #: engines/ultima/ultima2/metaengine.cpp:44
 #: engines/ultima/ultima3/metaengine.cpp:44
 msgid "Main menu"
@@ -16967,11 +16999,11 @@ msgstr "Використовувати версію USA"
 msgid "Enable the USA specific version flags"
 msgstr "Ввімкнути опції гри, специфічні для USA версії"
 
-#: engines/twine/metaengine.cpp:132 engines/ultima/metaengine.cpp:113
+#: engines/twine/metaengine.cpp:132 engines/ultima/metaengine.cpp:118
 msgid "Enable high resolution"
 msgstr "Ввімкнути високе розгалуження"
 
-#: engines/twine/metaengine.cpp:133 engines/ultima/metaengine.cpp:114
+#: engines/twine/metaengine.cpp:133 engines/ultima/metaengine.cpp:119
 msgid "Enable a higher resolution for the game"
 msgstr "Ввімкнути високе розгалуження для гри"
 
@@ -17211,170 +17243,180 @@ msgstr ""
 "Ця гра вимагає OpenGL Framebuffer Objects, які не підтримуються вашою "
 "системою"
 
-#: engines/ultima/metaengine.cpp:80
+#: engines/ultima/metaengine.cpp:85
 msgid "Enable frame skipping"
 msgstr "Ввімкнути пропуск кадрів"
 
-#: engines/ultima/metaengine.cpp:81
+#: engines/ultima/metaengine.cpp:86
 msgid "Allow the game to skip animation frames when running too slow."
 msgstr ""
 "Дозволяє грі пропускати кадри анімації якщо комп'ютер занадто повільний."
 
-#: engines/ultima/metaengine.cpp:91
+#: engines/ultima/metaengine.cpp:96
 msgid "Enable frame limiting"
 msgstr "Ввімкнути лімітування кадрів"
 
-#: engines/ultima/metaengine.cpp:92
+#: engines/ultima/metaengine.cpp:97
 msgid "Limits the speed of the game to prevent running too fast."
 msgstr "Лімітує швідкість гри, щоб уникнути занадто швидкого відтворювання."
 
-#: engines/ultima/metaengine.cpp:103
+#: engines/ultima/metaengine.cpp:108
 msgid "Allow cheats by commands and a menu when player is clicked."
 msgstr "Вмикає чіти через команди та меню під час кліку гравця."
 
-#: engines/ultima/metaengine.cpp:124
+#: engines/ultima/metaengine.cpp:129
 msgid "Play foot step sounds"
 msgstr "Відтворювати звуки кроків"
 
-#: engines/ultima/metaengine.cpp:125
+#: engines/ultima/metaengine.cpp:130
 msgid "Plays sound when the player moves."
 msgstr "Відтворює звуки кроків під час руху гравця."
 
-#: engines/ultima/metaengine.cpp:135
+#: engines/ultima/metaengine.cpp:140
 msgid "Enable jump to mouse position"
 msgstr "Ввімкнути стрибок до позиції миші"
 
-#: engines/ultima/metaengine.cpp:136
+#: engines/ultima/metaengine.cpp:141
 msgid ""
 "Jumping while not moving targets the mouse cursor rather than direction only."
 msgstr ""
 "Стрибати на місце, вказане курсором миші (не під час пересування цілей)."
 
-#: engines/ultima/metaengine.cpp:146
+#: engines/ultima/metaengine.cpp:151
 msgid "Enable font replacement"
 msgstr "Ввімкнути заміну шрифтів"
 
-#: engines/ultima/metaengine.cpp:147
+#: engines/ultima/metaengine.cpp:152
 msgid "Replaces game fonts with rendered fonts"
 msgstr "Замінює шрифти гри на шрифти поліпшеної якості"
 
 #. I18N: Silencer is the player-character in Crusader games, known as the Avatar in Ultima series.
-#: engines/ultima/metaengine.cpp:169
+#: engines/ultima/metaengine.cpp:174
 msgid "Camera moves with Silencer"
 msgstr "Камера переміщується разом з Сайленсером"
 
-#: engines/ultima/metaengine.cpp:170
+#: engines/ultima/metaengine.cpp:175
 msgid ""
 "Camera tracks the player movement rather than snapping to defined positions."
 msgstr "Камера йде за переміщенням гравця, а не стрибає по заданим позиціям."
 
-#: engines/ultima/metaengine.cpp:180
+#: engines/ultima/metaengine.cpp:185
 msgid "Choose the attribute to boost"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:181
+#: engines/ultima/metaengine.cpp:186
 msgid ""
 "Lets you choose which attribute is raised by the \"ALAKAZAM!\" gift from the "
 "Offer command, as the Ultima II Upgrade does, instead of it being random"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:191
+#: engines/ultima/metaengine.cpp:196
 msgid "Mixed case, colored text"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:192
+#: engines/ultima/metaengine.cpp:197
 msgid ""
 "Shows text in mixed case, and in color with the EGA graphics, as the Ultima "
 "II Upgrade does, instead of in capitals"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:202
+#: engines/ultima/metaengine.cpp:207
 #, fuzzy
 #| msgid "Increase step size"
 msgid "Increase monster generation"
 msgstr "Збільшити розмір кроку"
 
-#: engines/ultima/metaengine.cpp:203
+#: engines/ultima/metaengine.cpp:208
 msgid ""
 "Doubles the rate monsters and ships appear in the world, and increases it in "
 "dungeons, as in the Ultima III Upgrade"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:213
+#: engines/ultima/metaengine.cpp:218
 #, fuzzy
 #| msgid "Show memory consumption"
 msgid "Halve food consumption"
 msgstr "Показати споживання пам'яті"
 
-#: engines/ultima/metaengine.cpp:214
+#: engines/ultima/metaengine.cpp:219
 msgid ""
 "Food is eaten at half the original rate. The Ultima III Upgrade does this"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:224
+#: engines/ultima/metaengine.cpp:229
 #, fuzzy
 #| msgid "Show options"
 msgid "Show moon phase icons"
 msgstr "Показати налаштування"
 
-#: engines/ultima/metaengine.cpp:225
+#: engines/ultima/metaengine.cpp:230
 msgid ""
 "Shows the phases of the moons as pictures rather than numbers, as in the "
 "Ultima III Upgrade"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:235
+#: engines/ultima/metaengine.cpp:240
+#, fuzzy
+#| msgid "Play simplified music"
+msgid "Play Upgrade music"
+msgstr "Грати спрощену музику"
+
+#: engines/ultima/metaengine.cpp:241
+msgid "Plays the music that the Ultima V Upgrade adds to the game"
+msgstr ""
+
+#: engines/ultima/metaengine.cpp:251
 #, fuzzy
 #| msgid "Play simplified music"
 msgid "Play MIDI music"
 msgstr "Грати спрощену музику"
 
-#: engines/ultima/metaengine.cpp:236
+#: engines/ultima/metaengine.cpp:252
 msgid "Plays the music that the Ultima III Upgrade adds to the game"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:246
+#: engines/ultima/metaengine.cpp:262
 #, fuzzy
 #| msgid "Toggle sound effects"
 msgid "Use Upgrade sound effects"
 msgstr "Перемнути звукові ефекти"
 
-#: engines/ultima/metaengine.cpp:247
+#: engines/ultima/metaengine.cpp:263
 msgid ""
 "Plays the sound effects with the timing of the Ultima III Upgrade, which "
 "doesn't depend on the speed of the computer"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:257 engines/ultima/metaengine.cpp:268
-#: engines/ultima/metaengine.cpp:279
+#: engines/ultima/metaengine.cpp:273 engines/ultima/metaengine.cpp:284
+#: engines/ultima/metaengine.cpp:295
 msgid "Use textured dungeon walls"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:258
+#: engines/ultima/metaengine.cpp:274
 msgid ""
 "Draws the view in dungeons using pictures of stone walls, doors, ladders and "
 "chests rather than lines. Only used with VGA graphics"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:269
+#: engines/ultima/metaengine.cpp:285
 msgid ""
 "Draws the view in dungeons using pictures of stone walls, doors, ladders, "
 "chests, coffins and monsters rather than lines. Only used with the EGA "
 "graphics"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:280
+#: engines/ultima/metaengine.cpp:296
 msgid ""
 "Draws the view in dungeons using pictures of stone walls, doors, ladders, "
 "chests and monsters rather than lines. Only used with the EGA graphics, "
 "other than Commodore 64"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:290
+#: engines/ultima/metaengine.cpp:306
 msgid "Always enable Christmas easter-egg"
 msgstr "Постійно ввімкнути Різдвяний секрет (easter egg)"
 
-#: engines/ultima/metaengine.cpp:291
+#: engines/ultima/metaengine.cpp:307
 msgid "Enable the Christmas music at any time of year."
 msgstr "Ввімкнути різдвяну музику у будь-яку пору року."
 
@@ -17388,94 +17430,103 @@ msgstr ""
 msgid "Which of the game's renderers to use."
 msgstr ""
 
-#: engines/ultima/ultima0/metaengine.cpp:49
+#: engines/ultima/ultima0/metaengine.cpp:42
+#: engines/ultima/ultima1/metaengine.cpp:43
+#: engines/ultima/ultima2/metaengine.cpp:43
+#: engines/ultima/ultima3/metaengine.cpp:43
+#, fuzzy
+#| msgid "Quit game"
+msgid "Exit game"
+msgstr "Вийти з гри"
+
+#: engines/ultima/ultima0/metaengine.cpp:53
 msgid "Swing"
 msgstr "Вдарити"
 
-#: engines/ultima/ultima0/metaengine.cpp:50
+#: engines/ultima/ultima0/metaengine.cpp:54
 msgid "Throw"
 msgstr "Кинути"
 
-#: engines/ultima/ultima0/metaengine.cpp:51
+#: engines/ultima/ultima0/metaengine.cpp:55
 msgid "Food"
 msgstr "Їжа"
 
-#: engines/ultima/ultima0/metaengine.cpp:52
+#: engines/ultima/ultima0/metaengine.cpp:56
 msgid "Rapier"
 msgstr "Рапіра"
 
-#: engines/ultima/ultima0/metaengine.cpp:53
+#: engines/ultima/ultima0/metaengine.cpp:57
 msgid "Axe"
 msgstr "Сокира"
 
-#: engines/ultima/ultima0/metaengine.cpp:54
+#: engines/ultima/ultima0/metaengine.cpp:58
 msgid "Shield"
 msgstr "Щит"
 
-#: engines/ultima/ultima0/metaengine.cpp:55
+#: engines/ultima/ultima0/metaengine.cpp:59
 msgid "Bow & arrow"
 msgstr "Лук і стріли"
 
-#: engines/ultima/ultima0/metaengine.cpp:56
+#: engines/ultima/ultima0/metaengine.cpp:60
 msgid "Magic amulet"
 msgstr "Магічний амулет"
 
-#: engines/ultima/ultima0/metaengine.cpp:57
+#: engines/ultima/ultima0/metaengine.cpp:61
 msgid "Amulet option 1"
 msgstr "Опція амулету 1"
 
-#: engines/ultima/ultima0/metaengine.cpp:58
+#: engines/ultima/ultima0/metaengine.cpp:62
 msgid "Amulet option 2"
 msgstr "Опція амулету 2"
 
-#: engines/ultima/ultima0/metaengine.cpp:59
+#: engines/ultima/ultima0/metaengine.cpp:63
 msgid "Amulet option 3"
 msgstr "Опція амулету 3"
 
-#: engines/ultima/ultima0/metaengine.cpp:60
+#: engines/ultima/ultima0/metaengine.cpp:64
 msgid "Amulet option 4"
 msgstr "Опція амулету 4"
 
-#: engines/ultima/ultima0/metaengine.cpp:65
+#: engines/ultima/ultima0/metaengine.cpp:69
 msgid "North"
 msgstr "Північ"
 
-#: engines/ultima/ultima0/metaengine.cpp:66
+#: engines/ultima/ultima0/metaengine.cpp:70
 msgid "South"
 msgstr "Південь"
 
-#: engines/ultima/ultima0/metaengine.cpp:67
+#: engines/ultima/ultima0/metaengine.cpp:71
 msgid "West"
 msgstr "Захід"
 
-#: engines/ultima/ultima0/metaengine.cpp:68
+#: engines/ultima/ultima0/metaengine.cpp:72
 msgid "East"
 msgstr "Схід"
 
-#: engines/ultima/ultima0/metaengine.cpp:69
-#: engines/ultima/ultima0/metaengine.cpp:83
+#: engines/ultima/ultima0/metaengine.cpp:73
+#: engines/ultima/ultima0/metaengine.cpp:87
 msgid "Enter / Exit"
 msgstr "Увійти / Вийти"
 
-#: engines/ultima/ultima0/metaengine.cpp:72
-#: engines/ultima/ultima0/metaengine.cpp:86
+#: engines/ultima/ultima0/metaengine.cpp:76
+#: engines/ultima/ultima0/metaengine.cpp:90
 msgid "Pass / Wait"
 msgstr "Пропустити / Чекати"
 
-#: engines/ultima/ultima0/metaengine.cpp:73
-#: engines/ultima/ultima0/metaengine.cpp:87
+#: engines/ultima/ultima0/metaengine.cpp:77
+#: engines/ultima/ultima0/metaengine.cpp:91
 msgid "Minimap"
 msgstr "Міні-мапа"
 
-#: engines/ultima/ultima0/metaengine.cpp:79
+#: engines/ultima/ultima0/metaengine.cpp:83
 msgid "Turn around"
 msgstr "Обернутися"
 
-#: engines/ultima/ultima0/metaengine.cpp:98
-#: engines/ultima/ultima0/metaengine.cpp:106
-#: engines/ultima/ultima0/metaengine.cpp:111
-#: engines/ultima/ultima0/metaengine.cpp:117
-#: engines/ultima/ultima0/metaengine.cpp:123
+#: engines/ultima/ultima0/metaengine.cpp:102
+#: engines/ultima/ultima0/metaengine.cpp:110
+#: engines/ultima/ultima0/metaengine.cpp:115
+#: engines/ultima/ultima0/metaengine.cpp:121
+#: engines/ultima/ultima0/metaengine.cpp:127
 #: engines/ultima/ultima1/metaengine.cpp:119
 #: engines/ultima/ultima1/metaengine.cpp:125
 #: engines/ultima/ultima1/metaengine.cpp:130
@@ -17489,18 +17540,18 @@ msgstr "Обернутися"
 msgid "Basic keys"
 msgstr "Основні клавіші"
 
-#: engines/ultima/ultima0/metaengine.cpp:99
-#: engines/ultima/ultima0/metaengine.cpp:112
+#: engines/ultima/ultima0/metaengine.cpp:103
+#: engines/ultima/ultima0/metaengine.cpp:116
 msgid "Menu keys"
 msgstr "Клавіші меню"
 
-#: engines/ultima/ultima0/metaengine.cpp:100
-#: engines/ultima/ultima0/metaengine.cpp:118
+#: engines/ultima/ultima0/metaengine.cpp:104
+#: engines/ultima/ultima0/metaengine.cpp:122
 msgid "Overworld keys"
 msgstr "Клавіші Світу"
 
-#: engines/ultima/ultima0/metaengine.cpp:101
-#: engines/ultima/ultima0/metaengine.cpp:124
+#: engines/ultima/ultima0/metaengine.cpp:105
+#: engines/ultima/ultima0/metaengine.cpp:128
 msgid "Dungeon keys"
 msgstr "Ключі від підземелля"
 
@@ -17515,14 +17566,6 @@ msgstr "PC-9801 (8 кольорів)"
 #| msgid "Windows (16 Colors)"
 msgid "EGA / Tandy (16 colors)"
 msgstr "Windows (16 кольорів)"
-
-#: engines/ultima/ultima1/metaengine.cpp:43
-#: engines/ultima/ultima2/metaengine.cpp:43
-#: engines/ultima/ultima3/metaengine.cpp:43
-#, fuzzy
-#| msgid "Quit game"
-msgid "Exit game"
-msgstr "Вийти з гри"
 
 #: engines/ultima/ultima1/metaengine.cpp:53
 #, fuzzy
@@ -17653,6 +17696,7 @@ msgstr "Гра"
 
 #: engines/ultima/ultima2/data/data.cpp:45
 #: engines/ultima/ultima3/data/data.cpp:41
+#: engines/ultima/ultima5/data/data.cpp:43
 #, fuzzy
 #| msgid "<original>"
 msgid "Original (CGA)"
@@ -17732,6 +17776,7 @@ msgid "Yell"
 msgstr "Кричати"
 
 #: engines/ultima/ultima3/data/data.cpp:41
+#: engines/ultima/ultima5/data/data.cpp:43
 #, fuzzy
 #| msgid "PC-9801 (16 Colors)"
 msgid "EGA (16 colors)"

@@ -22,7 +22,9 @@
 
 #include "backends/imgui/imgui.h"
 
+#include "common/config-manager.h"
 #include "common/debug.h"
+#include "common/tokenizer.h"
 #include "common/system.h"
 
 #include "ngi/ngi.h"
@@ -51,7 +53,7 @@ static void showInfo() {
 	if (ImGui::Begin("Info", &_state->_showInfo)) {
 		ImGui::Text("Frame %d  step %u ms%s", info.frame, info.step, info.fast ? "  (FAST: 6 updates per frame)" : "");
 		if (!info.pendingSpot.empty())
-			ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "Dude goes to: %s", info.pendingSpot.c_str());
+			ImGui::TextColored(ImVec4(0.6f, 0.4f, 0.0f, 1.0f), "Dude goes to: %s", info.pendingSpot.c_str());
 
 		ImGui::SeparatorText("Scene");
 		ImGui::Text("%s", info.sceneName.c_str());
@@ -82,9 +84,60 @@ static void showInfo() {
 }
 
 void onImGuiInit() {
+	ImGuiIO &io = ImGui::GetIO();
+	io.Fonts->AddFontDefault();
+
+	// the names of the Russian games are shown in Cyrillic
+	static const ImWchar cyrillicRanges[] = {
+		0x0020, 0x00FF, // Basic Latin + Latin Supplement
+		0x0400, 0x04FF, // Cyrillic
+		0
+	};
+
+	io.FontDefault = ImGui::addTTFFontFromArchive("LiberationSans-Regular.ttf", 16.0f, nullptr, cyrillicRanges);
+
+	ImFontConfig iconsConfig;
+	iconsConfig.MergeMode = true;
+	iconsConfig.PixelSnapH = false;
+	iconsConfig.OversampleH = 3;
+	iconsConfig.OversampleV = 3;
+	iconsConfig.GlyphOffset = {0, 4};
+
+	static const ImWchar iconsRanges[] = {ICON_MIN_MS, ICON_MAX_MS, 0};
+	ImGui::addTTFFontFromArchive("MaterialSymbolsSharp.ttf", 16.0f, &iconsConfig, iconsRanges);
+
+	// bright windows with black text, as the Director debugger's light theme
+	ImGui::StyleColorsLight();
+
 	_state = new ImGuiState();
 	// the test mode (the fast flag or a boot spot) opens the Info window by itself
 	_state->_showInfo = testmode_active();
+
+	// --start-movie=dtopen=archives,graphics,... opens windows at the start (docs/debugtools.md)
+	if (ConfMan.hasKey("start_movie")) {
+		Common::StringTokenizer actions(ConfMan.get("start_movie"), ";");
+
+		while (!actions.empty()) {
+			const Common::String action = actions.nextToken();
+
+			if (!action.hasPrefix("dtopen="))
+				continue;
+
+			const Common::String list = "," + action.substr(7) + ",";
+			_state->_showInfo |= list.contains(",info,");
+			_state->_showArchives = list.contains(",archives,");
+			_state->_showGraphics = list.contains(",graphics,");
+			_state->_showAnimations = list.contains(",animations,");
+			_state->_showSounds = list.contains(",sounds,");
+			_state->_showSceneDesign = list.contains(",scenedesign,");
+		}
+	}
+
+	initArchives();
+	initGraphics();
+	initAnimations();
+	initSounds();
+	initSceneDesign();
 }
 
 void onImGuiRender() {
@@ -100,18 +153,39 @@ void onImGuiRender() {
 
 	if (ImGui::BeginMainMenuBar()) {
 		if (ImGui::BeginMenu("View")) {
-			ImGui::SeparatorText("Windows");
+			ImGui::SeparatorText("Game");
 
 			ImGui::MenuItem("Info", nullptr, &_state->_showInfo);
+			ImGui::MenuItem("Scene design", nullptr, &_state->_showSceneDesign);
+
+			ImGui::SeparatorText("Resources");
+
+			ImGui::MenuItem("Archives", nullptr, &_state->_showArchives);
+			ImGui::MenuItem("Graphics", nullptr, &_state->_showGraphics);
+			ImGui::MenuItem("Animations", nullptr, &_state->_showAnimations);
+			ImGui::MenuItem("Sounds", nullptr, &_state->_showSounds);
 			ImGui::EndMenu();
 		}
 		ImGui::EndMainMenuBar();
 	}
 
 	showInfo();
+	showArchives();
+	showGraphics();
+	showAnimations();
+	showSounds();
+	showSceneDesign();
 }
 
 void onImGuiCleanup() {
+	if (_state) {
+		cleanupSceneDesign();
+		cleanupSounds();
+		cleanupAnimations();
+		cleanupGraphics();
+		cleanupArchives();
+	}
+
 	delete _state;
 	_state = nullptr;
 }

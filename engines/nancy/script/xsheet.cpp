@@ -69,6 +69,18 @@ bool XSheet::load(const Common::String &name) {
 		tree.graphic.setVisible(false);
 		tree.graphic.registerGraphics();
 
+		// From Nancy20 on, a part without a frame number shows the frame of its
+		// movie with the number of the XSheet's frame, so it stops along with the
+		// rest: the head of Leela in Nancy21 scene 1200 has twice the frames
+		if (g_nancy->getGameType() >= kGameTypeNancy20) {
+			const int32 lastMovieFrame = MAX<int32>(0, tree.player.getFrameCount() - 1);
+			for (uint frame = 0; frame < tree.frames.size(); ++frame) {
+				if (tree.frames[frame] == kFreeRunning) {
+					tree.frames[frame] = MIN<int32>(frame, lastMovieFrame);
+				}
+			}
+		}
+
 		showMovieFrame(tree, (tree.frames.empty() || isTreeFreeRunning(tree)) ? 0 : tree.frames[0]);
 	}
 
@@ -186,9 +198,9 @@ void XSheet::setVisible(bool isVisible) {
 	}
 }
 
-void XSheet::setZ(double z, const SceneContext &context) {
+void XSheet::setZ(double z, const SceneContext &context, uint32 recordOrder) {
 	for (uint i = 0; i < _trees.size(); ++i) {
-		_trees[i]->graphic.setScriptZ(z + (i == 0 ? 1 : 0), context);
+		_trees[i]->graphic.setScriptZ(z + (i == 0 ? 1 : 0), context, recordOrder);
 	}
 }
 
@@ -311,7 +323,7 @@ bool XsheetRecord::skipSpeech() {
 }
 
 void XsheetRecord::onZChanged() {
-	_xsheet.setZ(getZ(), getContext());
+	_xsheet.setZ(getZ(), getContext(), getDrawOrder());
 }
 
 // A restart doesn't hide the XSheet until the record runs again: the

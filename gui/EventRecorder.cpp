@@ -333,6 +333,15 @@ void EventRecorder::processScreenUpdate() {
 	}
 }
 
+bool EventRecorder::shouldSkipFrame() const {
+	if (!_initialized || !_fastPlayback || _recordMode != kRecorderPlayback || _acquireCount)
+		return false;
+
+	// getMillis() follows the recording. Limit display refreshes using real time.
+	return !_playbackQuitPosted && _nextEvent.type != Common::EVENT_QUIT && _lastPresentTime &&
+		(uint32)(SDL_GetTicks() - _lastPresentTime) < 1000 / 60;
+}
+
 bool EventRecorder::checkForKeyCode(const Common::Event &event) {
 	if ((event.type == Common::EVENT_KEYDOWN) && (event.kbd.flags & Common::KBD_CTRL) && (event.kbd.keycode == Common::KEYCODE_p) && (!event.kbdRepeat)) {
 		togglePause();
@@ -430,7 +439,7 @@ void EventRecorder::postPlaybackQuit() {
 
 void EventRecorder::switchFastMode() {
 	if (_recordMode == kRecorderPlaybackPause || _recordMode == kRecorderPlayback || _recordMode == kRecorderUpdate) {
-		_fastPlayback = !_fastPlayback;
+		setFastPlayback(!_fastPlayback);
 	}
 }
 
@@ -488,6 +497,7 @@ Common::String EventRecorder::generateRecordFileName(const Common::String &targe
 }
 
 void EventRecorder::setFastPlayback(bool fastPlayback) {
+	_lastPresentTime = 0;
 	_fastPlayback = fastPlayback;
 }
 
@@ -719,6 +729,8 @@ void EventRecorder::notifyPoll() {
 	// be replayed by an earlier poll before the engine enters that wait.
 	if ((_recordMode == kRecorderPlayback || _recordMode == kRecorderUpdate) &&
 			_nextEvent.recordedtype == Common::kRecorderEventTypePoll) {
+		_fakeTimer = _nextEvent.time;
+		updateSubsystems();
 		_nextEvent = _playbackFile->getNextEvent();
 	}
 
@@ -980,9 +992,9 @@ void EventRecorder::preDrawOverlayGui() {
 		if (g_engine)
 			g_engine->suspendHotspots();
 		g_system->showOverlay();
-		// The overlay keeps the panel between frames: it is only drawn again when it changed, as
-		// clearing and copying the whole overlay on every frame slows the game down
-		if (g_gui.checkScreenChange() || _redrawControlPanel) {
+		// Opaque overlays contain a copy of the game screen. Refresh that
+		// copy on every presented frame, even when the panel hasn't changed.
+		if (g_gui.checkScreenChange() || _redrawControlPanel || !g_system->hasFeature(OSystem::kFeatureOverlaySupportsAlpha)) {
 			_redrawControlPanel = false;
 			g_gui.theme()->clearAll();
 			g_gui.theme()->drawToBackbuffer();
@@ -997,6 +1009,9 @@ void EventRecorder::preDrawOverlayGui() {
 }
 
 void EventRecorder::postDrawOverlayGui() {
+	if (_initialized && _fastPlayback && _recordMode == kRecorderPlayback && !_acquireCount)
+		_lastPresentTime = SDL_GetTicks();
+
 	if (!_controlPanel)
 		return;
 

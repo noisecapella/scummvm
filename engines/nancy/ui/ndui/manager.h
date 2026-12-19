@@ -130,7 +130,11 @@ public:
 	// Nancy19 panels are made by scripts, which fill them in afterwards. They have to
 	// be taken down before the scripts go away, since their controls call into them.
 	Panel *addPanel(byte kind);
-	void clearPanels();
+	void removePanels(const void *owner);
+
+	// Sorts a panel among the others by its z, e.g. the save dialogs of Nancy23,
+	// which are created before the panels they are shown over
+	void setPanelZ(Panel *panel, double z);
 
 	// The control whose event is being handled by a script
 	const Common::String &getEventSender() const { return _eventSender; }

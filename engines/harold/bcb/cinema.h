@@ -22,12 +22,15 @@
 #define HAROLD_BCB_CINEMA_H
 
 #include "common/array.h"
+#include "common/events.h"
+#include "common/hashmap.h"
 #include "common/ptr.h"
 #include "common/rect.h"
 #include "common/span.h"
 #include "common/ustr.h"
 #include "graphics/dirtyrects.h"
 #include "graphics/managed_surface.h"
+#include "harold/bcb/captions.h"
 #include "harold/bcb/cinema_tables.h"
 
 namespace Graphics {
@@ -50,11 +53,12 @@ public:
 	void run();
 	void pause(bool paused);
 	static Common::Rect titleButtonRect();
-	static void drawTitleButton(BCBEngine &engine, Graphics::Surface &surface);
+	void drawTitleButton(Graphics::Surface &surface) const;
 	static void pressTitleButton(BCBEngine &engine);
 
 private:
 	enum Page { kBackground, kPlaylist, kPlayback };
+	enum { kTrackStart = 205, kThumbWidth = 16, kTrackTravel = 214 };
 	class Canvas : public Graphics::ManagedSurface {
 	public:
 		void addDirtyRect(const Common::Rect &rect) override;
@@ -71,21 +75,24 @@ private:
 	bool loadLabels();
 	bool loadPicture(uint index, Graphics::ManagedSurface &surface);
 	bool loadPlaylist();
-	void loadCaptions(uint movie);
+	void loadCaptions(uint movie, int discNumber);
 	void drawSelection(bool reveal = false);
 	void drawRows();
 	void drawButton(int index);
 	void drawControls();
 	void drawScrollbar();
 	Common::Rect thumbRect() const;
-	void drawCaptions();
+	bool drawCaptions();
 	void clearCaptions();
 	void showPlayback();
-	bool startMovie();
+	bool startMovie(uint32 offset = 0);
 	void stopPlayback();
-	void seekMovie(int entry);
-	void updatePlayback();
+	void seekMovie(int entry, uint32 offset = 0);
+	void seekTimeline(int position);
+	void updatePlayback(bool preview = false);
+	int playbackPosition() const;
 	void click(Common::Point mouse);
+	void handleAction(Common::CustomEventType action);
 	void release();
 	void back();
 	void togglePause();
@@ -97,18 +104,22 @@ private:
 	void revealBackground();
 	Common::Point dialogOrigin() const;
 	Common::Point movieOrigin() const;
-	Common::U32String translate(const Common::String &key, const Common::U32String &original) const;
 
 	BCBEngine &_engine;
 	Graphics::ManagedSurface _sheets[3];
 	Graphics::ManagedSurface _background;
 	Canvas _canvas;
 	Common::ScopedPtr<Graphics::Font> _listFont;
-	Common::ScopedPtr<Graphics::Font> _captionFont;
+	Common::Rect _captionBackingRect;
 	Common::ScopedPtr<Video::AVIDecoder> _video;
+	Common::U32String _titleLabel;
 	Common::Array<Common::U32String> _labels;
 	Common::Span<const CinemaMovie> _movies;
+	Common::HashMap<uint32, uint32> _movieDurations;
+	Common::Array<uint32> _movieStarts;
 	Common::Array<Caption> _captions;
+	SrtCaptions _srt;
+	bool _srtLoaded = false;
 	Page _page = kBackground;
 	int _backgroundIndex = 0;
 	int _scrollOffset = 0;
@@ -116,7 +127,7 @@ private:
 	int _selectedRow = -1;
 	int _entry = 0;
 	uint _nextCaption = 0;
-	int _captionSize = 12;
+	int _focusedBackground = -1;
 	int _pressedButton = -1;
 	int _releaseAction = 0;
 	int _heldScroll = 0;
@@ -126,7 +137,8 @@ private:
 	bool _paused = false;
 	bool _enginePaused = false;
 	bool _dragging = false;
-	int _seekEntry = 0;
+	int _thumbPosition = 0;
+	int _dragPosition = 0;
 	int _thumbOffset = 0;
 };
 

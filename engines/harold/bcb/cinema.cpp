@@ -45,7 +45,7 @@ Common::Rect CinemaViewer::titleButtonRect() {
 	return Common::Rect(24, button.y, 24 + button.width, button.y + button.height);
 }
 
-void CinemaViewer::drawTitleButton(BCBEngine &engine, Graphics::Surface &surface) {
+void CinemaViewer::drawTitleButton(Graphics::Surface &surface) const {
 	const Common::Rect rect = titleButtonRect();
 	Graphics::Surface buttons;
 	buttons.create(rect.width(), rect.height() * 2, surface.format);
@@ -57,18 +57,16 @@ void CinemaViewer::drawTitleButton(BCBEngine &engine, Graphics::Surface &surface
 			buttons.fillRect(Common::Rect(3, row, rect.width() - 3, row + 1), buttons.getPixel(3, row));
 		}
 	}
-	if (!applyTranslatedCinemaTitleButton(buttons, engine._textTranslation)) {
-		const Graphics::Font *font = engine._ownerDrawUiTextFont;
+	if (!applyTranslatedCinemaTitleButton(buttons, _engine._textTranslation)) {
+		const Graphics::Font *font = _engine._ownerDrawUiTextFont;
 		if (!font)
 			font = FontMan.getFontByUsage(Graphics::FontManager::kGUIFont);
-		const Common::U32String name = engine.translateSystemTextForDisplay("cinema_title",
-			Common::String("\x83\x56\x83\x6c\x83\x7d" "DISK").decode(Common::kWindows932));
 		for (int state = 0; state < 2; ++state) {
 			const int y = state * rect.height() + (rect.height() - font->getFontHeight()) / 2;
 			const uint32 ink = state ? surface.format.RGBToColor(136, 90, 155) : surface.format.RGBToColor(53, 55, 106);
 			const uint32 highlight = state ? surface.format.RGBToColor(183, 169, 211) : surface.format.RGBToColor(142, 146, 232);
-			font->drawString(&buttons, name, 5, y - 1, rect.width() - 8, highlight, Graphics::kTextAlignCenter);
-			font->drawString(&buttons, name, 4, y, rect.width() - 8, ink, Graphics::kTextAlignCenter);
+			font->drawString(&buttons, _titleLabel, 5, y - 1, rect.width() - 8, highlight, Graphics::kTextAlignCenter);
+			font->drawString(&buttons, _titleLabel, 4, y, rect.width() - 8, ink, Graphics::kTextAlignCenter);
 		}
 	}
 	surface.copyRectToSurface(buttons, rect.left, rect.top, Common::Rect(rect.width(), rect.height()));
@@ -134,6 +132,7 @@ void CinemaViewer::drawButton(int index) {
 }
 
 void CinemaViewer::drawSelection(bool reveal) {
+	_focusedBackground = -1;
 	if (_engine._titleBitmap)
 		_canvas.blitFrom(*_engine._titleBitmap, Common::Rect(640, 480), Common::Point(0, 0));
 	else
@@ -158,8 +157,16 @@ void CinemaViewer::drawSelection(bool reveal) {
 	const int sheet = _page == kBackground ? 0 : 1;
 	const Common::Rect rect = _page == kBackground ? Common::Rect(420, 199) : Common::Rect(260, 192);
 	_canvas.blitFrom(_sheets[sheet], rect, dialogOrigin());
-	if (_page == kPlaylist)
+	if (_page == kPlaylist) {
+		if (_engine._navigationActive && _selectedRow < 0) {
+			_selectedRow = 0;
+			_selectedPlaylist = _scrollOffset + 1;
+		}
 		drawRows();
+	} else if (_engine._navigationActive) {
+		_focusedBackground = _backgroundIndex ? _backgroundIndex - 2 : 0;
+		drawButton(_focusedBackground * 2 + 1);
+	}
 	if (reveal) {
 		_engine.blitScreenWithLineReveal(_canvas);
 		_canvas.clearDirtyRects();
@@ -230,7 +237,10 @@ void CinemaViewer::release() {
 	_heldScroll = 0;
 	if (_dragging) {
 		_dragging = false;
-		seekMovie(_seekEntry);
+		if (_dragPosition != _thumbPosition)
+			seekTimeline(_dragPosition);
+		else
+			syncMoviePause();
 	}
 	if (_pressedButton >= 0) {
 		drawButton(_pressedButton - 1);
@@ -255,12 +265,13 @@ void CinemaViewer::click(Common::Point mouse) {
 		const Common::Rect thumb = thumbRect();
 		if (thumb.contains(mouse)) {
 			_dragging = true;
-			_seekEntry = _entry;
+			_dragPosition = _thumbPosition;
 			_thumbOffset = mouse.x - thumb.left;
 			syncMoviePause();
+		} else if (local.x < 16 || local.x >= 246) {
+			seekMovie(_entry + (local.x < 16 ? -1 : 1));
 		} else {
-			const int step = local.x < 16 ? -1 : local.x >= 246 ? 1 : mouse.x < thumb.left ? -4 : 4;
-			seekMovie(_entry + step);
+			seekTimeline(mouse.x - kTrackStart - kThumbWidth / 2);
 		}
 		return;
 	}
@@ -327,9 +338,69 @@ void CinemaViewer::click(Common::Point mouse) {
 	}
 }
 
+void CinemaViewer::handleAction(Common::CustomEventType action) {
+	if (action == kBCBActionInteract) {
+		click(_engine._mousePosition);
+		return;
+	}
+	if (action == kBCBActionEscape) {
+		back();
+		return;
+	}
+	if (_page == kPlayback) {
+		if (_playlistEndTime)
+			return;
+		if (action == kBCBActionPause || action == kBCBActionSelect)
+			togglePause();
+		else if (action == kBCBActionSkip || action == kBCBActionDown)
+			seekMovie(_entry + 1);
+		else if (action == kBCBActionUp)
+			seekMovie(_entry - 1);
+		else if (action == kBCBActionLeft || action == kBCBActionRight)
+			seekTimeline(_thumbPosition + (action == kBCBActionLeft ? -1 : 1));
+		return;
+	}
+	if (action < kBCBActionUp || action > kBCBActionSelect)
+		return;
+
+	const bool select = action == kBCBActionSelect;
+	const bool backwards = action == kBCBActionUp || action == kBCBActionLeft;
+	const Common::Point origin = dialogOrigin();
+	if (_page == kBackground) {
+		const int count = ARRAYSIZE(kCinemaBackgroundItems) - 1;
+		if (_focusedBackground < 0)
+			_focusedBackground = backwards ? count - 1 : 0;
+		else if (!select) {
+			drawButton(_focusedBackground * 2);
+			_focusedBackground = (_focusedBackground + (backwards ? count - 1 : 1)) % count;
+		}
+		if (select) {
+			const Common::Rect rect = kCinemaBackgroundItems[_focusedBackground];
+			click(rect.center() + origin);
+			release();
+		} else {
+			drawButton(_focusedBackground * 2 + 1);
+			present();
+		}
+	} else if (select && _selectedRow >= 0) {
+		showPlayback();
+	} else {
+		int row = _selectedRow < 0 ? 0 : _selectedRow + (backwards ? -1 : 1);
+		if (row < 0 || row >= 4) {
+			scroll(row < 0 ? -1 : 1);
+			row = CLIP<int>(row, 0, 3);
+		}
+		Common::Rect rect = kCinemaPlaylistItems[4 + row];
+		rect.translate(origin.x, origin.y);
+		click(rect.center());
+		if (select)
+			showPlayback();
+	}
+}
+
 bool CinemaViewer::pumpEvents(bool interactive) {
 	Common::Event event;
-	while (g_system->getEventManager()->pollEvent(event)) {
+	while (_engine.pollInputEvent(event)) {
 		if (event.type == Common::EVENT_QUIT || event.type == Common::EVENT_RETURN_TO_LAUNCHER) {
 			_engine.quitGame();
 			_running = false;
@@ -339,10 +410,14 @@ bool CinemaViewer::pumpEvents(bool interactive) {
 			continue;
 		switch (event.type) {
 		case Common::EVENT_MOUSEMOVE:
+			if (_focusedBackground >= 0) {
+				drawButton(_focusedBackground * 2);
+				_focusedBackground = -1;
+				present();
+			}
 			_engine._mousePosition = event.mouse;
 			if (_dragging) {
-				const int x = CLIP<int>(event.mouse.x - 189 - 16 - _thumbOffset, 0, 214);
-				_seekEntry = (x * _movies.size() + 107) / 214;
+				_dragPosition = CLIP<int>(event.mouse.x - kTrackStart - _thumbOffset, 0, kTrackTravel);
 				drawScrollbar();
 				present();
 			}
@@ -355,12 +430,7 @@ bool CinemaViewer::pumpEvents(bool interactive) {
 			release();
 			break;
 		case Common::EVENT_CUSTOM_ENGINE_ACTION_START:
-			if (event.customType == kBCBActionInteract)
-				click(_engine._mousePosition);
-			else if (event.customType == kBCBActionEscape)
-				back();
-			else if (event.customType == kBCBActionSkip && _page == kPlayback)
-				seekMovie(_entry + 1);
+			handleAction(event.customType);
 			break;
 		case Common::EVENT_CUSTOM_ENGINE_ACTION_END:
 			if (event.customType == kBCBActionInteract)
@@ -372,14 +442,6 @@ bool CinemaViewer::pumpEvents(bool interactive) {
 				scroll(event.type == Common::EVENT_WHEELUP ? -1 : 1);
 				present();
 			}
-			break;
-		case Common::EVENT_KEYDOWN:
-			if (event.kbd.keycode == Common::KEYCODE_ESCAPE)
-				back();
-			else if (event.kbd.keycode == Common::KEYCODE_SPACE && _page == kPlayback)
-				seekMovie(_entry + 1);
-			else if (event.kbd.keycode == Common::KEYCODE_p && _page == kPlayback)
-				togglePause();
 			break;
 		default:
 			break;

@@ -25,12 +25,14 @@
 #include "common/array.h"
 #include "common/str.h"
 
+#include "ngi/render.h"
+
 namespace NGI {
 
 class BitmapFont;
 
 /** CDebugger (0x148 bytes, CSingleton): cheat words, pause and faster modes, the debug font */
-class Debugger {
+class Debugger : public RenderableObject {
 public:
 	Debugger();
 
@@ -40,10 +42,12 @@ public:
 	void onKeyDown(uint32 key);
 	void onKeyUp(uint32 key);
 	void onChar(char ch);
+	/** CDebugger::SwitchCheater (B39E8, 202104): the cheater mode toggles, the scene is told */
+	void switchCheater();
 	/** CDebugger::Update (F655C): the frame rate list, the key of the wait mode */
 	void update(uint32 elapsed);
 	/** CDebugger::Render (F6024) is a return, the graph is not drawn */
-	void render() {}
+	void renderObject() override {}
 
 	/** CDebugger::IsFaster (F61AC), IsPaused (F61B0), IsCheater (F61C2) */
 	bool isFaster() const { return _faster; }

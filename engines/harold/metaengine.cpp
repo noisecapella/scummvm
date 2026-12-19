@@ -42,6 +42,7 @@ public:
 	int getMaximumSaveSlot() const override { return 8; }
 	bool hasFeature(MetaEngineFeature f) const override;
 #ifdef ENABLE_BCB
+	void getSavegameThumbnail(Graphics::Surface &thumb) override;
 	GUI::OptionsContainerWidget *buildEngineOptionsWidget(GUI::GuiObject *boss, const Common::String &name, const Common::String &target) const override;
 #endif
 	Common::KeymapArray initKeymaps(const char *target) const override;
@@ -53,6 +54,17 @@ bool HaroldMetaEngine::hasFeature(MetaEngineFeature f) const {
 }
 
 #ifdef ENABLE_BCB
+void HaroldMetaEngine::getSavegameThumbnail(Graphics::Surface &thumb) {
+	if (g_engine) {
+		const Graphics::Surface &gameplay = static_cast<BCB::BCBEngine *>(g_engine)->getGameplayThumbnail();
+		if (gameplay.getPixels()) {
+			thumb.copyFrom(gameplay);
+			return;
+		}
+	}
+	MetaEngine::getSavegameThumbnail(thumb);
+}
+
 GUI::OptionsContainerWidget *HaroldMetaEngine::buildEngineOptionsWidget(GUI::GuiObject *boss, const Common::String &name, const Common::String &target) const {
 	if (!ConfMan.get("gameid", target).equalsIgnoreCase("bcb"))
 		return nullptr;
@@ -70,10 +82,9 @@ Common::KeymapArray HaroldMetaEngine::initKeymaps(const char *target) const {
 	act = new Action("INTERACT", _("Interact"));
 	act->setCustomEngineActionEvent(kBCBActionInteract);
 	act->addDefaultInputMapping("MOUSE_LEFT");
-	act->addDefaultInputMapping("JOY_A");
 	engineKeyMap->addAction(act);
 
-	act = new Action("ESCAPE", _("Escape"));
+	act = new Action("ESCAPE", _("Back / System menu"));
 	act->setCustomEngineActionEvent(kBCBActionEscape);
 	act->addDefaultInputMapping("ESCAPE");
 	act->addDefaultInputMapping("MOUSE_RIGHT");
@@ -84,6 +95,12 @@ Common::KeymapArray HaroldMetaEngine::initKeymaps(const char *target) const {
 	act->setCustomEngineActionEvent(kBCBActionSkip);
 	act->addDefaultInputMapping("SPACE");
 	act->addDefaultInputMapping("JOY_X");
+	engineKeyMap->addAction(act);
+
+	act = new Action("PAUSE", _("Pause / Resume"));
+	act->setCustomEngineActionEvent(kBCBActionPause);
+	act->addDefaultInputMapping("p");
+	act->addDefaultInputMapping("JOY_Y");
 	engineKeyMap->addAction(act);
 
 	act = new Action("MOVE_CHOICE", _("Move"));
@@ -108,7 +125,35 @@ Common::KeymapArray HaroldMetaEngine::initKeymaps(const char *target) const {
 		engineKeyMap->addAction(act);
 	}
 
-	return Keymap::arrayOf(engineKeyMap);
+	Keymap *navigation = new Keymap(Keymap::kKeymapTypeGame, "bcb-navigation", _("Navigation"));
+	static const struct {
+		const char *id;
+		const char *label;
+		BCBAction action;
+		const char *key;
+		const char *button;
+	} bindings[] = {
+		{"UP", _s("Up"), kBCBActionUp, "UP", "JOY_UP"},
+		{"DOWN", _s("Down"), kBCBActionDown, "DOWN", "JOY_DOWN"},
+		{"LEFT", _s("Left"), kBCBActionLeft, "LEFT", "JOY_LEFT"},
+		{"RIGHT", _s("Right"), kBCBActionRight, "RIGHT", "JOY_RIGHT"},
+		{"SELECT", _s("Select"), kBCBActionSelect, "RETURN", "JOY_A"}
+	};
+	for (const auto &binding : bindings) {
+		act = new Action(binding.id, _(binding.label));
+		act->setCustomEngineActionEvent(binding.action);
+		act->addDefaultInputMapping(binding.key);
+		act->addDefaultInputMapping(binding.button);
+		if (binding.action == kBCBActionSelect)
+			act->addDefaultInputMapping("KP_ENTER");
+		else
+			act->allowKbdRepeats();
+		navigation->addAction(act);
+	}
+
+	Common::KeymapArray maps = Keymap::arrayOf(engineKeyMap);
+	maps.push_back(navigation);
+	return maps;
 }
 
 Common::Error HaroldMetaEngine::createInstance(OSystem *syst, Engine **engine, const BCB::HaroldGameDescription *gd) const {

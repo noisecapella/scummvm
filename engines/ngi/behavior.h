@@ -39,7 +39,7 @@ struct BehaviorMove {
 	int _delay = 0;
 	uint32 _percent = 0;
 	int _flags = 0;
-	int16 _movementId = 0;
+	int _movementId = 0;
 	/** +8: the queue; the move of a copy has the key of its queue, copy << 16 | queue (F48D4) */
 	int _queueId = 0;
 	bool _mirror = false;
@@ -68,7 +68,7 @@ struct BehaviorAnim {
 	Common::Array<BehaviorMove> _behaviorMoves;
 
 	BehaviorAnim();
-	BehaviorAnim(GameVar *var, Scene *sc, AniObject *ani, int *minDelay);
+	BehaviorAnim(GameVar *var, Scene *sc, AniObject *ani, uint32 *minDelay);
 };
 
 struct BehaviorAni {
@@ -89,6 +89,8 @@ struct BehaviorAni {
 
 	void clear();
 	BehaviorMove &addMove(int16 staticsId);
+	/** CBehaviorAni::GetXmlData (F38CC): the moves of the first item */
+	void getXmlData(Common::String &text) const;
 	/** CBehaviorAni::GetAniId (F322C): the key of the first animation, 0 without one */
 	uint getAniId() const;
 	/** CBehaviorAni::AddAni (F48D4): an item for the animation of the key */
@@ -137,6 +139,8 @@ struct BehaviorSound {
 	/** CBehaviorSound::Enable (F34E4) and IsEnabled (F34E0) */
 	void enable(bool enable) { _enabled = enable; }
 	bool isEnabled() const { return _enabled; }
+	/** CBehaviorSound::GetXmlData (F3CFC) */
+	void getXmlData(Common::String &text) const;
 	/** CBehaviorSound::SetXmlData (F34C8) */
 	void setXmlData(const XmlNode &node);
 	/** CBehaviorSound::Stop (F4010) */
@@ -164,11 +168,16 @@ class BehaviorController : public CObject {
 	~BehaviorController() override;
 
 	void clear();
+	/** The items and the scene, for the pilot7 controller (pilot7/behavior.cpp) */
+	Common::Array<BehaviorAni> &behaviors() { return _behaviors; }
+	void setScene(Scene *scene) { _scene = scene; }
 
-	void initBehavior(Scene *scene, GameVar *var);
+	virtual void initBehavior(Scene *scene, GameVar *var);
 	/** CBehaviorController::AddAni, RemoveAni (F4D98, F44B4) */
 	void addAni(uint key);
 	void removeAni(uint key);
+	/** CBehaviorController::GetXmlData (F3D74) */
+	void getXmlData(Common::String &text) const;
 	/** CBehaviorController::SetXmlData (F3EB4) */
 	void setXmlData(const XmlNode &node);
 	/** CBehaviorController::GetBehaviorAni (F37DC): the item whose first animation has the key */
@@ -200,8 +209,10 @@ class BehaviorController : public CObject {
 	bool isBehaveredAni() const;
 	/** CBehaviorController::ResetTimer (F3586) */
 	void resetTimer(uint key);
-	void updateBehavior(BehaviorAni &behaviorInfo, BehaviorAnim &entry);
-	void updateStaticAniBehavior(AniObject &ani, int delay, const BehaviorAnim &beh);
+	virtual void updateBehavior(BehaviorAni &behaviorInfo, BehaviorAnim &entry);
+	virtual void updateStaticAniBehavior(AniObject &ani, int delay, const BehaviorAnim &beh);
+	/** The animation stays as it is for now (a talk holds it back) */
+	virtual bool holdsStaticAni(const BehaviorAni &beh) { return false; }
 
 	bool enableAni(AniObject *obj, int aniId, int quId, int flag);
 	/** CBehaviorController::EnableAni (F35F4): the moves with the movement or queue id */
@@ -212,7 +223,7 @@ class BehaviorController : public CObject {
 	/** CBehaviorController::EnableAllQueuesForAni (F3664): the animation by its key */
 	void enableAllQueuesForAni(uint key, bool enable);
 
-	BehaviorMove *getAniQueue(AniObject *ani, int id1, int id2);
+	virtual BehaviorMove *getAniQueue(AniObject *ani, int id1, int id2);
 	/** CBehaviorController::GetAniQueue (F362C): the key of the animation */
 	BehaviorMove *getAniQueue(uint key, uint queueId);
 };

@@ -48,10 +48,10 @@ static int sourceSceneId(const Scene &scene, const XmlNode &node) {
 	return node.checkAttr("scene") ? attrId(node, "scene") : scene._sceneId;
 }
 
-// fitTo of CGuiElement (101C44), CGuiPicture (102220), CGuiButton (102470), no vertical margin
+// fitTo of CGuiElement (101C44), CGuiPicture (102220), CGuiButton (102470): +8+24 and +12+28
 static void applyFitTo(const XmlNode &node, float &x, float &y) {
-	const float marginX = static_cast<float>(g_ngi->_wideOfs);
-	const float marginY = 0.0f;
+	const float marginX = g_ngi->_render._marginX + g_ngi->_render._offsetX;
+	const float marginY = g_ngi->_render._marginY + g_ngi->_render._offsetY;
 	Common::StringTokenizer fitTo(node.attrStr("fitTo", ""), " ");
 	while (!fitTo.empty()) {
 		const Common::String side = fitTo.nextToken();
@@ -158,18 +158,16 @@ void GuiPicture::render(Graphics::ManagedSurface &target, const Vector2 &scroll)
 	}
 }
 
-// CGuiPicture::SetTexture (1017C0): no caller in the original
+// CGuiPicture::SetTexture (1017C0): only CGuiTextButton::Load calls the slot, on a button
 void GuiPicture::setTexture(uint pictureId) {
-	warning("STUB/untested: CGuiPicture::SetTexture(uint)");
 	const PictureObject *picture = _scene.findPictureObjectById(pictureId, 0);
 	unloadTexture();
 	_texture = textureOf(picture);
 	loadTexture();
 }
 
-// CGuiPicture::SetTexture (10180A)
+// CGuiPicture::SetTexture (10180A): no caller in the original
 void GuiPicture::setTexture(uint sceneId, uint pictureId) {
-	warning("STUB/untested: CGuiPicture::SetTexture(uint, uint)");
 	const PictureObject *picture = findPicture(sceneId, pictureId);
 	unloadTexture();
 	_texture = textureOf(picture);
@@ -212,38 +210,59 @@ void GuiProgressBar::unload() {
 	_vis = nullptr;
 }
 
-void GuiProgressBar::render(Graphics::ManagedSurface &target, const Vector2 &scroll) const {
+void GuiProgressBar::render(Graphics::ManagedSurface &, const Vector2 &scroll) const {
 	if (!isVisible() || !_vis || !_vis->_picture)
 		return;
 
-	// two parts, [0, cut start] and [cut end, 1]: one keeps its place, the other moves by the cut
+	// the picture moves to the element: one part, a shift by the middle one, the other part
+	const float x = _vis->_x;
+	const float y = _vis->_y;
+	const Vector2 windowStart = _vis->getWindowStart();
+	const Vector2 windowEnd = _vis->getWindowEnd();
+	_vis->_x = _pos.x;
+	_vis->_y = _pos.y;
+	const float viewX = _scrolling ? scroll.x : 0.0f;
+	const float viewY = _scrolling ? scroll.y : 0.0f;
+
 	const float start = _fraction * _center;
 	const float end = 1.0f - _fraction * (1.0f - _center);
-	const Common::Point size = _vis->getFullSize();
-	const int cut = _horizontal ? static_cast<int>(end * size.x) - static_cast<int>(start * size.x)
-		: static_cast<int>(end * size.y) - static_cast<int>(start * size.y);
-
-	RenderParams first;
-	RenderParams second;
 	if (_horizontal) {
-		first.right = start;
-		second.left = end;
+		if (_lowBegin) {
+			_vis->setWindow(0.0f, 0.0f, start, 1.0f);
+			_vis->renderScrolled(viewX, viewY);
+			_vis->setWindow(start, 0.0f, end, 1.0f);
+			const float cut = _vis->getSizeF().x;
+			_vis->setWindow(end, 0.0f, 1.0f, 1.0f);
+			_vis->renderScrolled(viewX + cut, viewY);
+		} else {
+			_vis->setWindow(end, 0.0f, 1.0f, 1.0f);
+			_vis->renderScrolled(viewX, viewY);
+			_vis->setWindow(start, 0.0f, end, 1.0f);
+			const float cut = _vis->getSizeF().x;
+			_vis->setWindow(0.0f, 0.0f, start, 1.0f);
+			_vis->renderScrolled(viewX - cut, viewY);
+		}
 	} else {
-		first.bottom = start;
-		second.top = end;
+		if (!_lowBegin) {
+			_vis->setWindow(0.0f, 0.0f, 1.0f, start);
+			_vis->renderScrolled(viewX, viewY);
+			_vis->setWindow(0.0f, start, 1.0f, end);
+			const float cut = _vis->getSizeF().y;
+			_vis->setWindow(0.0f, end, 1.0f, 1.0f);
+			_vis->renderScrolled(viewX, viewY + cut);
+		} else {
+			_vis->setWindow(0.0f, end, 1.0f, 1.0f);
+			_vis->renderScrolled(viewX, viewY);
+			_vis->setWindow(0.0f, start, 1.0f, end);
+			const float cut = _vis->getSizeF().y;
+			_vis->setWindow(0.0f, 0.0f, 1.0f, start);
+			_vis->renderScrolled(viewX, viewY - cut);
+		}
 	}
 
-	const Vector2 origin = screenPos(scroll);
-	const Common::Point pos = pixelPos(origin.x, origin.y);
-	const Common::Point shift = _horizontal ? Common::Point(cut, 0) : Common::Point(0, cut);
-	// horizontal + lowBegin or vertical + not lowBegin: the first part stays, the second moves back
-	if (_horizontal == _lowBegin) {
-		_vis->_picture->blitTo(target, pos, first);
-		_vis->_picture->blitTo(target, pos - shift, second);
-	} else {
-		_vis->_picture->blitTo(target, pos, second);
-		_vis->_picture->blitTo(target, pos + shift, first);
-	}
+	_vis->setWindow(windowStart.x, windowStart.y, windowEnd.x, windowEnd.y);
+	_vis->_x = x;
+	_vis->_y = y;
 }
 
 // CGuiButton::CGuiButton (102470)
@@ -289,13 +308,12 @@ GuiButton::GuiButton(Scene &scene, const XmlNode &node) :
 	if (pressed)
 		_offsets[kPressed] = Vector2{ pressed->_x - _pos.x, pressed->_y - _pos.y };
 
+	// help and tk_*: no data of any build has them
 	_talkPressed = optionalId(node, "tk_pressed");
 	_talkSelected = optionalId(node, "tk_selected");
 	_talkSelectedDelay = node.attrInt("tk_selected_delay", 1000);
 	if (!strcmp(node.attrStr("offset", ""), "0"))
 		_offsets[kPressed] = _offsets[kSelected] = Vector2();
-	if (_helpPart || _talkPressed || _talkSelected)
-		warning("STUB/untested: CGuiButton help and talk keys (help, tk_pressed, tk_selected: no data has them) (%s)", _id.c_str());
 }
 
 // CGuiButton::CGuiButton(BUTTON_INIT) (101858): the position is the one of the first picture
@@ -423,6 +441,22 @@ GuiText::GuiText(Scene &scene) :
 	_align = BitmapFont::kAlignLeft;
 	_verticalAlign = BitmapFont::kVerticalTop;
 	_separate = true;
+}
+
+void GuiText::relocalize() {
+	const bool whole = _shownText == _text;
+	_text = g_ngi->retranslate(_text);
+	_shownText = whole ? _text : g_ngi->retranslate(_shownText);
+}
+
+void GuiTextButton::relocalize() {
+	for (Line &line : _lines)
+		line.text = g_ngi->retranslate(line.text);
+}
+
+void GuiManager::relocalize() {
+	for (auto &element : _elements)
+		element.second->relocalize();
 }
 
 // CGuiText::SetText (1031DC)

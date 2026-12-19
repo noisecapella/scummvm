@@ -54,6 +54,8 @@ public:
 	Common::String getText(const Common::String &id) const { return _strings.getValOrDefault(id, id); }
 	/** CTextContainer::GetTextNode (1255D8): the first TEXT node of the id, or none */
 	const XmlNode *getTextNode(const Common::String &id) const;
+	/** Maps the texts of this container to those of the other one (D6516) */
+	void retranslation(const TextContainer &other, Common::StringMap &map) const;
 
 private:
 	int _codePage = 0; // +8: the number in the first line of texts.xml
@@ -71,6 +73,12 @@ public:
 	enum VerticalAlign { kVerticalCenter = 2, kVerticalTop = 4, kVerticalBottom = 5 };
 
 	bool load(const Common::Path &path);
+	/** CFont::CFont (FB720): reads the file, no textures */
+	bool create(const Common::Path &path);
+	/** CFont::Load (FAA08): the page textures; adds the bytes of the glyphs loaded first now */
+	bool loadPages(uint *size = nullptr);
+	/** The textures of the pages are there (a font that was made but not loaded has none) */
+	bool hasPages() const { return !_pages.empty(); }
 	void drawCentered(Graphics::ManagedSurface &target, const Common::Rect &bounds, const Common::String &text) const;
 	/** CFont::Print with the vertical alignment; color and z as the original (white, 0) */
 	void print(Graphics::ManagedSurface &target, const Common::String &text, float x, float y, float width, float height, int align, int verticalAlign, const XmlColor &color = XmlColor(), float z = 0) const;
@@ -82,8 +90,8 @@ public:
 	bool isChar(char chr) const;
 	/** CFont::PrintAlignedSpacing (FA24C): one line with the spacing after every character */
 	Vector2 printAlignedSpacing(Graphics::ManagedSurface &target, const Common::String &line, float x, float y, int align, float width, float spacing, const XmlColor &color = XmlColor(), float z = 0) const;
-	/** CFont::PrintRotate: one line, turned by the angle (radians) about (x, y) */
-	void printRotate(Graphics::ManagedSurface &target, const Common::String &text, float x, float y, float angle) const;
+	/** CFont::PrintRotate (FA358): one line turned about (x, y), the angle in radians */
+	Vector2 printRotate(Graphics::ManagedSurface &target, const Common::String &text, float x, float y, float angle, const XmlColor &color = XmlColor(), float z = 0) const;
 	/** CFont::Print (F9E40): one line from (x, y), no alignment */
 	Vector2 print(Graphics::ManagedSurface &target, const Common::String &line, const XmlColor &color, float x, float y, float z) const;
 	/** CFont::PrintAligned: one line, x is its left, right or center */
@@ -96,7 +104,7 @@ public:
 
 	// not in the original (CFont has no line height); the interface of Graphics::Font asks for one
 	int getFontHeight() const override { return _size; }
-	int getMaxCharWidth() const override { return _maxWidth; }
+	int getMaxCharWidth() const override;
 	int getCharWidth(uint32 chr) const override;
 	// CFont::GetSize: the outline makes the width fractional
 	float getCharAdvance(uint32 chr) const;
@@ -131,7 +139,7 @@ private:
 		int page = 0;
 	};
 	bool init(const XmlNode &document, const Common::Path &path);
-	bool loadPages();
+	void clearGlyphs();
 	const Glyph &glyph(uint32 chr) const;
 	Vector2 getSize(byte chr) const;
 	Vector2 printChar(Graphics::ManagedSurface &target, const XmlColor &color, float x, float y, float z, byte chr, float kerning) const;
@@ -157,7 +165,7 @@ private:
 	float _strokeHeight = 0.3f; // +124
 	float _outline = 0;
 	float _extraLineSpacing = 0; // +128 (info add_spacing)
-	int _maxWidth = 0;
+	bool _noScale = false; // +132, read by PrintCharRotate
 };
 
 } // End of namespace NGI

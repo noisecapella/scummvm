@@ -55,7 +55,7 @@ MAX_RECORDS_PER_CHUNK = 10000
 
 KEY_NAMES = {
 	"backspace": 8, "tab": 9, "return": 13, "enter": 13, "escape": 27, "esc": 27,
-	"space": 32, "delete": 127, "up": 273, "down": 274, "right": 275, "left": 276,
+	"space": 32, "delete": 127, "lshift": 304, "lctrl": 306, "lalt": 308, "up": 273, "down": 274, "right": 275, "left": 276,
 }
 for _i in range(1, 13):
 	KEY_NAMES["f%d" % _i] = 281 + _i
@@ -288,16 +288,18 @@ def make_steps(t, cmd, args):
 		x, y = int(args[0]), int(args[1])
 		button = "left"
 		hold = 100
+		still = False
 		for a in args[2:]:
 			if a in BUTTONS:
 				button = a
+			elif a == "still":
+				still = True   # a press without the mouse move before it
 			else:
 				hold = int(a)
 		down, up = BUTTONS[button]
 		steps = []
 		if cmd in ("click", "down"):
-			steps.append(Step(t, "input", lambda tt: [mouse_record(EV_MOUSEMOVE, x, y, tt),
-			                                          mouse_record(down, x, y, tt)]))
+			steps.append(Step(t, "input", lambda tt: ([] if still else [mouse_record(EV_MOUSEMOVE, x, y, tt)]) + [mouse_record(down, x, y, tt)]))
 		if cmd == "click":
 			steps.append(Step(t + hold, "input", lambda tt: [mouse_record(up, x, y, tt)]))
 		if cmd == "up":

@@ -27,7 +27,7 @@
 #include "ngi/objects.h"
 #include "ngi/pathmanager.h"
 #include "ngi/xmlnode.h"
-#include "ngi/fullpipe/mobile/settings.h"
+#include "ngi/adv/fullpipe/mobile/settings.h"
 
 namespace NGI {
 
@@ -117,14 +117,14 @@ void loadTextureSizes(GameProject &project) {
 }
 
 void createTexture(Texture &texture, const Common::Path &path) {
-	if (g_ngi->_gameVersion >= 201509)
+	if (g_ngi->_gameVersion >= 201501)
 		texture.setPNG(path, textureSize(path));
 	else
 		texture.loadPNG(path, textureSize(path));
 }
 
 Texture *createTexture(const Common::Path &path) {
-	if (g_ngi->_gameVersion >= 201509)
+	if (g_ngi->_gameVersion >= 201501)
 		return g_ngi->_renderResources->createTexture(path);
 	Texture *texture = new Texture();
 	createTexture(*texture, path);

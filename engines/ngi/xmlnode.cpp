@@ -49,16 +49,22 @@ Common::Array<Common::String> splitBy(const Common::String &text, char separator
 	return parts;
 }
 
-Common::Array<Common::String> splitBySpace(const Common::String &text) {
-	return splitBy(text, ' ');
-}
-
 // sub_128666 is strtod, the number is stored as a float
 float numberOf(const Common::Array<Common::String> &parts, uint index) {
 	return index < parts.size() ? static_cast<float>(strtod(parts[index].c_str(), nullptr)) : 0.0f;
 }
 
 } // End of anonymous namespace
+
+Common::Array<Common::String> splitBySpace(const Common::String &text) {
+	return splitBy(text, ' ');
+}
+
+Common::Array<Common::String> ppSplit(const Common::String &text, char separator) {
+	if (text.empty())
+		return Common::Array<Common::String>();
+	return splitBy(text, separator);
+}
 
 XmlNode::~XmlNode() {
 	for (uint i = 0; i < _children.size(); i++)
@@ -118,13 +124,13 @@ const XmlNode &XmlNode::operator[](const char *name) const {
 	return *this;
 }
 
-const XmlNode &XmlNode::first() const {
-	return _children.empty() ? emptyNode() : *_children[0];
+const XmlNode *XmlNode::first() const {
+	return _children.empty() ? nullptr : _children[0];
 }
 
 // CXmlNode::Last (128D2E)
-const XmlNode &XmlNode::last() const {
-	return _children.empty() ? emptyNode() : *_children.back();
+const XmlNode *XmlNode::last() const {
+	return _children.empty() ? nullptr : _children.back();
 }
 
 int XmlNode::siblingIndex() const {
@@ -138,47 +144,47 @@ int XmlNode::siblingIndex() const {
 }
 
 // CXmlNode::Next (128D02)
-const XmlNode &XmlNode::next() const {
+const XmlNode *XmlNode::next() const {
 	const int index = siblingIndex();
 	if (index < 0 || static_cast<uint>(index) + 1 >= _parent->_children.size())
-		return emptyNode();
-	return *_parent->_children[index + 1];
+		return nullptr;
+	return _parent->_children[index + 1];
 }
 
 // CXmlNode::Prev (128D06)
-const XmlNode &XmlNode::prev() const {
+const XmlNode *XmlNode::prev() const {
 	const int index = siblingIndex();
-	return index <= 0 ? emptyNode() : *_parent->_children[index - 1];
+	return index <= 0 ? nullptr : _parent->_children[index - 1];
 }
 
 // CXmlNode::Next (129CD8)
-const XmlNode &XmlNode::next(const char *name) const {
+const XmlNode *XmlNode::next(const char *name) const {
 	const int index = siblingIndex();
 	if (index >= 0) {
 		for (uint i = index + 1; i < _parent->_children.size(); i++) {
 			if (_parent->_children[i]->_name == name)
-				return *_parent->_children[i];
+				return _parent->_children[i];
 		}
 	}
 	warning("xml_node: cannot found node '%s'.", name);
-	return emptyNode();
+	return nullptr;
 }
 
 // CXmlNode::Prev (129D3C)
-const XmlNode &XmlNode::prev(const char *name) const {
+const XmlNode *XmlNode::prev(const char *name) const {
 	int index = siblingIndex();
 	while (index > 0) {
 		index--;
 		if (_parent->_children[index]->_name == name)
-			return *_parent->_children[index];
+			return _parent->_children[index];
 	}
 	warning("xml_node: cannot found node '%s'.", name);
-	return emptyNode();
+	return nullptr;
 }
 
 // CXmlNode::Parent (128D0A)
-const XmlNode &XmlNode::parent() const {
-	return _parent ? *_parent : emptyNode();
+const XmlNode *XmlNode::parent() const {
+	return _parent;
 }
 
 // CXmlNode::Root (128D0E)

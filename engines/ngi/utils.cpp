@@ -305,7 +305,7 @@ static CObject *createObject(int objectId) {
 	case kGameVar:
 		return new GameVar();
 	case kMctlCompound:
-		return new MctlCompound();
+		return g_ngi->_game->createMctlCompound();
 	case kMovGraph:
 		return new MovGraph();
 	case kMovGraphLink:
@@ -440,6 +440,10 @@ void MfcArchive::writeObject(CObject *obj) {
 	} else {
 		writeUint16LE(0xffff); // New class
 		_objectHash[obj] = _lastIndex++;
+
+		// the reader gives the class and the object an index each
+		if (g_ngi->_game->savesSeveralTrees())
+			_lastIndex++;
 
 		writeUint16LE(1); // schema
 

@@ -19,6 +19,7 @@
  */
 
 #include "common/archive.h"
+#include "common/endian.h"
 #include "common/memstream.h"
 #include "common/str-enc.h"
 #include "common/system.h"
@@ -32,15 +33,14 @@
 namespace BCB {
 
 bool CinemaViewer::loadLabels() {
-	TextStringTable labels;
-	if (!labels.load(SearchMan.createReadStreamForMember("data/cinema/cinema.yml")))
+	_titleLabel = _engine.displayString("system.cinema_title").decode();
+	if (_titleLabel.empty())
 		return false;
-	for (uint i = 0; i < ARRAYSIZE(kCinemaPlaylists); ++i) {
-		const Common::String key = Common::String::format("cinema.playlist.%u", i + 1);
-		const char *name = labels.getString(key);
-		if (!name || !*name)
+	for (uint i = 1; i <= ARRAYSIZE(kCinemaPlaylists); ++i) {
+		const Common::String &text = _engine.displayString(Common::String::format("cinema.playlist.%u", i));
+		if (text.empty())
 			return false;
-		_labels.push_back(translate(key, Common::U32String(name, Common::kUtf8)));
+		_labels.push_back(text.decode());
 	}
 	return true;
 }
@@ -79,7 +79,7 @@ bool CinemaViewer::load() {
 	if (!_engine._engineDataAvailable)
 		return false;
 	if (!loadLabels()) {
-		warning("BCB Cinema: Missing or invalid cinema.yml");
+		warning("BCB Cinema: Missing playlist or title in strings.yml");
 		return false;
 	}
 	_canvas.create(640, 480, g_system->getScreenFormat());
@@ -93,11 +93,8 @@ bool CinemaViewer::load() {
 	}
 #ifdef USE_FREETYPE2
 	_listFont.reset(Graphics::loadTTFFontFromArchive("NotoSansJP-Regular.otf", 12, Graphics::kTTFSizeModeCharacter));
-	_captionFont.reset(Graphics::loadTTFFontFromArchive("NotoSansJP-Regular.otf", 14, Graphics::kTTFSizeModeCharacter));
 	if (!_listFont)
 		_listFont.reset(Graphics::loadTTFFontFromArchive("VL-Gothic-Regular.ttf", 12, Graphics::kTTFSizeModeCharacter));
-	if (!_captionFont)
-		_captionFont.reset(Graphics::loadTTFFontFromArchive("VL-Gothic-Regular.ttf", 14, Graphics::kTTFSizeModeCharacter));
 #endif
 	return true;
 }
@@ -108,12 +105,33 @@ bool CinemaViewer::loadPlaylist() {
 		return false;
 	const CinemaPlaylist &playlist = kCinemaPlaylists[_selectedPlaylist - 1];
 	_movies = Common::Span<const CinemaMovie>(kCinemaMovies + playlist.firstMovie, playlist.movieCount);
-	return _movies.size() != 0;
+	_movieStarts.clear();
+	_movieStarts.push_back(0);
+	for (const CinemaMovie &movie : _movies) {
+		const uint32 key = (uint32(movie.disc) << 16) | movie.number;
+		if (!_movieDurations.contains(key)) {
+			const Common::String path = Common::String::format("movie/mov%04u.avi", movie.number);
+			Common::ScopedPtr<Common::SeekableReadStream> stream(_engine.createDiscReadStream(movie.disc, path.c_str()));
+			// BCB AVIs start with LIST hdrl / avih. Avoid loading each movie's index.
+			byte header[52];
+			if (stream && stream->read(header, sizeof(header)) == sizeof(header) &&
+					READ_BE_UINT32(header + 24) == MKTAG('a', 'v', 'i', 'h')) {
+				const uint32 usecsPerFrame = READ_LE_UINT32(header + 32);
+				const uint32 frames = READ_LE_UINT32(header + 48);
+				_movieDurations[key] = (uint64(frames) * usecsPerFrame + 500) / 1000;
+			}
+		}
+		_movieStarts.push_back(_movieStarts.back() + _movieDurations[key]);
+	}
+	return _movieStarts.back() != 0;
 }
 
-void CinemaViewer::loadCaptions(uint movie) {
+void CinemaViewer::loadCaptions(uint movie, int discNumber) {
 	_captions.clear();
 	_nextCaption = 0;
+	_srtLoaded = _engine.loadSrtCaptions(_srt, movie, discNumber);
+	if (_srtLoaded || !_engine._allowNativeCaptions)
+		return;
 	uint32 size = 0;
 	const byte *data = _engine.findAllBinRecordData(Common::String::format("MES%04u.TXT", movie), size);
 	if (!data || !size)
@@ -125,15 +143,10 @@ void CinemaViewer::loadCaptions(uint movie) {
 			break;
 		Caption caption;
 		caption.frame = atoi(time.c_str());
-		caption.lines[0] = text.readLine().decode(_engine._executableTextEncoding);
-		caption.lines[1] = text.readLine().decode(_engine._executableTextEncoding);
+		caption.lines[0] = text.readLine().decode(_engine._captionEncoding);
+		caption.lines[1] = text.readLine().decode(_engine._captionEncoding);
 		_captions.push_back(caption);
 	}
-}
-
-Common::U32String CinemaViewer::translate(const Common::String &key, const Common::U32String &original) const {
-	const char *text = _engine._textTranslation.strings.getString(key);
-	return text ? Common::U32String(text, Common::kUtf8) : original;
 }
 
 } // namespace BCB

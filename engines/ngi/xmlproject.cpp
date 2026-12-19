@@ -30,15 +30,15 @@
 #include "ngi/ngi.h"
 #include "ngi/dialogcontroller.h"
 #include "ngi/debugger.h"
-#include "ngi/fullpipe/mobile/fpcontroller.h"
-#include "ngi/fullpipe/mobile/map.h"
-#include "ngi/fullpipe/objectnames.h"
+#include "ngi/adv/fullpipe/mobile/fpcontroller.h"
+#include "ngi/adv/fullpipe/mobile/map.h"
+#include "ngi/adv/fullpipe/objectnames.h"
 #include "ngi/gameloader.h"
 #include "ngi/input.h"
 #include "ngi/inventory.h"
 #include "ngi/sceneobjects.h"
-#include "ngi/fullpipe/mobile/tremble.h"
-#include "ngi/fullpipe/constants.h"
+#include "ngi/adv/fullpipe/mobile/tremble.h"
+#include "ngi/adv/fullpipe/constants.h"
 #include "ngi/detection.h"
 #include "ngi/messages.h"
 #include "ngi/motion.h"
@@ -49,48 +49,66 @@
 #include "ngi/xmlnode.h"
 #include "ngi/scene.h"
 #include "ngi/statics.h"
-#include "ngi/fullpipe/mobile/catalog.h"
-#include "ngi/fullpipe/mobile/chaptermanager.h"
-#include "ngi/fullpipe/mobile/exitmanager.h"
-#include "ngi/fullpipe/mobile/notebook.h"
-#include "ngi/fullpipe/mobile/statemanager.h"
-#include "ngi/fullpipe/mobile/taskmanager.h"
-#include "ngi/fullpipe/mobile/achievements.h"
-#include "ngi/fullpipe/mobile/objhelper.h"
-#include "ngi/fullpipe/mobile/tutorialmanager.h"
-#include "ngi/fullpipe/mobile/splashscreen.h"
-#include "ngi/fullpipe/mobile/waitscreen.h"
+#include "ngi/adv/fullpipe/mobile/catalog.h"
+#include "ngi/adv/fullpipe/mobile/chaptermanager.h"
+#include "ngi/adv/fullpipe/mobile/exitmanager.h"
+#include "ngi/adv/fullpipe/mobile/notebook.h"
+#include "ngi/adv/fullpipe/mobile/statemanager.h"
+#include "ngi/adv/fullpipe/mobile/taskmanager.h"
+#include "ngi/adv/fullpipe/mobile/achievements.h"
+#include "ngi/adv/fullpipe/mobile/objhelper.h"
+#include "ngi/adv/fullpipe/mobile/tutorialmanager.h"
+#include "ngi/adv/fullpipe/mobile/splashscreen.h"
+#include "ngi/adv/fullpipe/mobile/waitscreen.h"
 #include "ngi/preloadmanager.h"
-#include "ngi/fullpipe/mobile/hintmanager.h"
-#include "ngi/fullpipe/mobile/help.h"
-#include "ngi/fullpipe/mobile/noactionlogger.h"
+#include "ngi/adv/fullpipe/mobile/hintmanager.h"
+#include "ngi/adv/fullpipe/mobile/help.h"
+#include "ngi/adv/fullpipe/mobile/noactionlogger.h"
 
 namespace NGI {
 
+// CIDList::Load (105230): every "#define" of the text, not only at a line start
 bool ObjectIdList::load(const Common::Path &path) {
 	Common::File file;
 	if (!file.open(path))
 		return false;
 
-	while (!file.eos() && !file.err()) {
-		const Common::String line = file.readLine();
-		if (!line.hasPrefix("#define"))
-			continue;
+	const uint size = file.size();
+	Common::Array<char> data(size + 1);
+	if (size && file.read(data.data(), size) != size)
+		return false;
+	data[size] = 0;
 
-		const char *name = line.c_str() + 7;
-		while (*name == ' ' || *name == '\t')
-			++name;
-		const char *value = name;
-		while (*value && *value != ' ' && *value != '\t')
-			++value;
-		if (name == value || !*value)
+	uint pos = 0;
+	while (pos < size) {
+		if (pos + 7 > size || memcmp(&data[pos], "#define", 7) != 0) {
+			pos++;
 			continue;
+		}
 
-		const Common::String symbol(name, value);
+		uint nameStart = pos + 7;
+		while (data[nameStart] == ' ' || data[nameStart] == '\t')
+			nameStart++;
+		uint nameEnd = nameStart;
+		while (nameEnd < size && data[nameEnd] != ' ' && data[nameEnd] != '\t')
+			nameEnd++;
+		if (nameEnd >= size) // the original reads past the buffer
+			break;
+
+		uint valueStart = nameEnd + 1;
+		while (data[valueStart] == ' ' || data[valueStart] == '\t')
+			valueStart++;
+		uint valueEnd = valueStart;
+		while (valueEnd < size && data[valueEnd] != ' ' && data[valueEnd] != '\t' && data[valueEnd] != '\n' && data[valueEnd] != '\r')
+			valueEnd++;
+		pos = valueEnd + 1;
+
+		const Common::String symbol(&data[nameStart], &data[nameEnd]);
+		const Common::String value(&data[valueStart], &data[valueEnd]);
 		if (!_ids.contains(symbol))
-			_ids[symbol] = strtoul(value, nullptr, 10);
+			_ids[symbol] = static_cast<uint32>(static_cast<int>(strtol(value.c_str(), nullptr, 10)));
 	}
-	return !file.err();
+	return true;
 }
 
 bool ObjectIdList::findId(const Common::String &symbol, uint32 &id) const {
@@ -123,110 +141,7 @@ Common::String ObjectIdList::findName(uint32 id) const {
 
 namespace {
 
-class XMLWalkParser : public Common::XMLParser {
-public:
-	explicit XMLWalkParser(GameVar &walkData) : _walkData(walkData) {}
-
-private:
-	GameVar &_walkData;
-	GameVar *_object = nullptr;
-	GameVar *_ladder = nullptr;
-
-	CUSTOM_XML_PARSER(XMLWalkParser) {
-		XML_KEY(DATA)
-		KEY_END()
-	} PARSER_END()
-
-	bool parserCallback_DATA(ParserNode *) { return true; }
-
-	bool handleUnknownKey(ParserNode *node) override {
-		const ParserNode *parent = getParentNode(node);
-		if (!parent)
-			return false;
-		node->layout = parent->layout;
-		node->ignore = parent->ignore;
-		if (node->ignore || node->depth == 1)
-			return true;
-
-		if (node->depth == 2 && (node->name == "Test_walk" || node->name == "Test_Ladder")) {
-			// One variable per object: ANI_MAN has Test_Ladder (CMctlLadder) and then Test_walk (CMctlGraph)
-			GameVar *object = _walkData.getSubVarByName(parent->name);
-			if (!object)
-				object = _walkData.addSubVarAsInt(parent->name, 0);
-			if (!object)
-				return false;
-			if (node->name == "Test_Ladder") {
-				_ladder = object->addSubVarAsInt("Test_Ladder", 0);
-				return _ladder != nullptr;
-			}
-			_object = object;
-			return true;
-		}
-		if (node->depth == 3 && parent->name == "Test_Ladder") {
-			GameVar *direction = _ladder->addSubVarAsInt(node->name, 0); // Up / Down
-			if (!direction)
-				return false;
-			for (const auto &attr : node->values)
-				direction->setSubVarAsInt(attr._key, atoi(attr._value.c_str()));
-		}
-		if (node->depth == 3 && parent->name == "Test_walk") {
-			GameVar *direction = _object->addSubVarAsInt(node->name, 0);
-			if (!direction)
-				return false;
-			for (const auto &attr : node->values)
-				direction->setSubVarAsInt(attr._key, atoi(attr._value.c_str()));
-		}
-		node->ignore = true;
-		return true;
-	}
-};
-
-// data.xml PASSAGES (CLift::OnGo): kept as preload items of the Windows game
-class XMLPassageParser : public Common::XMLParser {
-public:
-	XMLPassageParser(PreloadItems &items, const ObjectIdList &ids) : _items(items), _ids(ids) {}
-
-private:
-	PreloadItems &_items;
-	const ObjectIdList &_ids;
-
-	CUSTOM_XML_PARSER(XMLPassageParser) {
-		XML_KEY(DATA)
-		KEY_END()
-	} PARSER_END()
-
-	bool parserCallback_DATA(ParserNode *) { return true; }
-
-	bool handleUnknownKey(ParserNode *node) override {
-		const ParserNode *parent = getParentNode(node);
-		node->layout = _XMLkeys;
-		if (!parent)
-			return false;
-		if (node->name == "PASSAGE" && parent->name == "PASSAGES") {
-			uint32 source = 0;
-			uint32 button = 0;
-			uint32 destination = 0;
-			uint32 hint = 0;
-			if (_ids.findId(node->values.getValOrDefault("srcScene"), source) && _ids.findId(node->values.getValOrDefault("srcHint"), button) &&
-					_ids.findId(node->values.getValOrDefault("destScene"), destination) && _ids.findId(node->values.getValOrDefault("destHint"), hint)) {
-				PreloadItem item;
-				item.preloadId1 = source;
-				item.preloadId2 = button;
-				item.sceneId = destination;
-				item.param = hint;
-				_items.push_back(item);
-			} else {
-				warning("Unknown id in PASSAGE %s -> %s", node->values.getValOrDefault("srcScene").c_str(), node->values.getValOrDefault("destScene").c_str());
-			}
-			return true;
-		}
-		// everything but the PASSAGES of data.xml is read by XMLSceneDataParser
-		node->ignore = node->name != "PASSAGES";
-		return true;
-	}
-};
-
-// data.xml: per-scene data (flies, cursors, scroll borders), in the Windows variable layout
+// data.xml before 201501: flies, cursors and scroll borders in the Windows variable layout
 class XMLSceneDataParser : public Common::XMLParser {
 public:
 	explicit XMLSceneDataParser(GameVar &root) : _root(root) {}
@@ -236,8 +151,6 @@ private:
 	GameVar *_scene = nullptr;
 	GameVar *_group = nullptr;
 	Common::String _section;
-	/** the node ANI_MAN: the movement lists that CUtils::SetManSpeed speeds up */
-	bool _isMan = false;
 
 	CUSTOM_XML_PARSER(XMLSceneDataParser) {
 		XML_KEY(DATA)
@@ -270,8 +183,7 @@ private:
 			return true;
 
 		if (node->depth == 1) {
-			_isMan = node->name == "ANI_MAN";
-			if (!_isMan && !node->name.hasPrefix("SC_")) {
+			if (!node->name.hasPrefix("SC_")) {
 				node->ignore = true;
 				return true;
 			}
@@ -280,17 +192,10 @@ private:
 		}
 		if (node->depth == 2) {
 			_section = node->name;
-			if (_isMan)
-				node->ignore = _section != "SpeedUp" && _section != "SpeedUpDouble" && _section != "SpeedUpHalf";
-			else
-				node->ignore = _section != "FLIES" && _section != "CURSORS" && _section != "BORDER";
+			node->ignore = _section != "FLIES" && _section != "CURSORS" && _section != "BORDER";
 			return true;
 		}
 		if (node->depth == 3) {
-			if (_isMan) {
-				addVar(*findOrAddVar(*_scene, _section), node->name, atoi(node->values.getValOrDefault("id").c_str()));
-				return true;
-			}
 			if (_section == "FLIES") {
 				const bool region = node->name == "FlyIdleRegion";
 				if (!region && node->name != "FlyPoints") {
@@ -346,37 +251,6 @@ private:
 	}
 };
 
-// CCommand::CCommand (10EDBC): the kind is the index, the names are compared in upper case
-static const char *const kCommandNames[] = {
-	"", "SHOW", "HIDE", "START_MOVEMENT", "TALK", "MESSAGE", "SETSCENE", "SOUND", "MOVIE", "START_SLIDING",
-	"SET_VES_INTERACTION", "SET_ACTIVE_INTERACTION", "USER", "MOVETO", "ADD_INV_ITEM", "REMOVE_INV_ITEM", "FADE",
-	"SET_IMPORTANCE_INTERACTION", "REMOVE_ALL_INV", "ENABLE_BHVR", "SET_FLAGS", "POP_SCENE", "PAUSE", "STOP_MOVEMENT",
-	"QUEUE", "SET_STATIC"
-};
-
-// CCommand::CCommand(CXmlNode &) (10EDBC): "cmd" number or name, "wait", the rest are parameters
-static Command *buildCommand(const XmlNode &node) {
-	Common::ScopedPtr<Command> cmd(new Command());
-	cmd->_wait = node.attrBool("wait", false);
-	int kind = node.attrInt("cmd", 0);
-	if (kind == 0) {
-		Common::String name = node.attrStr("cmd", "");
-		name.toUppercase();
-		for (int i = 1; i < 26; i++) {
-			if (name == kCommandNames[i])
-				kind = i;
-		}
-	}
-	for (uint i = 0; i < node.attrCount(); i++) {
-		const Common::String name = node.attrName(i);
-		if (name != "cmd" && name != "wait")
-			cmd->_args[name] = node.attrValue(i);
-	}
-	cmd->_excFlags = 2;
-	cmd->_cmd = commandKindFromOriginal(kind);
-	return cmd.release();
-}
-
 } // End of anonymous namespace
 
 GameProject::~GameProject() {
@@ -388,7 +262,7 @@ bool GameProject::loadInteractions(const Common::Path &path) {
 	Common::ScopedPtr<XmlNode> document(loadXmlDocument(path));
 	if (!document)
 		return false;
-	const XmlNode &root = document->first();
+	const XmlNode &root = *document->first();
 	for (uint i = 0; i < root.childCount(); i++) {
 		const XmlNode &node = root[i];
 		if (node.name() != "INTERACTION")
@@ -397,11 +271,6 @@ bool GameProject::loadInteractions(const Common::Path &path) {
 			getGameLoaderInteractionController()->addInteract(node, scene);
 	}
 	return true;
-}
-
-// CCommand::CCommand (10EDBC): nullptr for a command that is dropped
-Command *createCommandFromXml(const XmlNode &node) {
-	return buildCommand(node);
 }
 
 const char *NGIEngine::getResourceLocale() const {
@@ -419,6 +288,37 @@ const char *NGIEngine::getResourceLocale() const {
 	}
 }
 
+bool NGIEngine::hasResourceLocale(const Common::String &locale) const {
+	return SearchMan.hasFile(Common::Path("data/res_" + locale).join("texts.xml"));
+}
+
+// D6514 - D6516: not in the original; loads the new language at once
+void NGIEngine::setResourceLocale(const Common::String &locale) {
+	const Common::String previous = getResourceLocale();
+	Common::Language language = Common::parseLanguage(locale);
+	if (language == Common::UNK_LANG)
+		return;
+
+	ConfMan.set("language", Common::getLanguageCode(language));
+	ConfMan.flushToDisk();
+	if (previous == locale)
+		return;
+
+	if (_renderResources)
+		_renderResources->relocalize(previous, locale);
+	for (auto &font : _fonts)
+		font._value->load(Common::Path(Common::String("data/res_") + locale).join("Fonts").join(font._key));
+	if (_textContainer) {
+		Common::SharedPtr<TextContainer> texts(new TextContainer());
+		if (texts->load(Common::Path(Common::String("data/res_") + locale))) {
+			_retranslation.clear();
+			_textContainer->retranslation(*texts, _retranslation);
+			_textContainer = texts;
+			relocalizeTexts();
+		}
+	}
+}
+
 // CGame::CreateContent (FD88C): ParseFile and CScene::CScene (12137C); the parse is not checked,
 // a scene without a document fails in initScene
 void SceneTag::createScene() {
@@ -432,7 +332,7 @@ void SceneTag::initScene(const GameProject &project) {
 	const uint32 start = g_system->getMillis(true); // not through the event recorder
 	Scene *scene = _scene;
 	// CScene +76: the document, then CScene::Init walks it
-	const bool loaded = scene->_xmlDocument && _sceneId == static_cast<int16>(project._objectIds.find(scene->_xmlDocument->first().attrStr("id", "")));
+	const bool loaded = scene->_xmlDocument && _sceneId == static_cast<int16>(project._objectIds.find(scene->_xmlDocument->first()->attrStr("id", "")));
 	if (!loaded) {
 		warning("Could not load Full Pipe scene %s", _tag.c_str());
 		delete _scene;
@@ -451,7 +351,7 @@ void SceneTag::initScene(const GameProject &project) {
 static void createWaitScreen() {
 	XmlNode *document = loadXmlDocument(Common::Path("data/res/sc_waitscreen.xml"));
 	if (document)
-		g_ngi->_waitScreen.reset(new WaitScreen(document));
+		g_ngi->_waitScreen.reset(new Fullpipe::WaitScreen(document));
 }
 
 // CGame::CreateContent (FD88C), create_inv: CInventory::CInventory (108CC8); no file, none
@@ -462,22 +362,19 @@ static void createInventory() {
 }
 
 // CUtils::SetManSpeed (14FD94): the hero is the ANI_MAN of SC_COMMON
-static void setManSpeed(GameVar *gameVar, float speed) {
+static void setManSpeed(float speed) {
 	Scene *common = g_ngi->findScene(SC_COMMON);
 	AniObject *hero = common ? common->findAniObjectById(ANI_MAN, 0) : nullptr;
-	GameVar *data = gameVar->getSubVarByName("ANI_MAN");
-	if (!hero || !data)
+	if (!hero)
 		return;
+	const XmlNode &data = g_ngi->_stateManager->getRootData("ANI_MAN");
 	static const char *const lists[] = { "SpeedUp", "SpeedUpDouble", "SpeedUpHalf" };
 	for (int i = 0; i < 3; i++) {
-		const GameVar *list = data->getSubVarByName(lists[i]);
-		if (!list)
-			continue;
-		for (const GameVar *item = list->_subVars; item; item = item->_nextVarObj) {
-			Movement *movement = hero->getMovement(item->_value.intValue);
-			if (!movement)
-				continue;
-			movement->_loopDelay = i == 0 ? (int)(83.0f / speed) : (i == 1 ? 20 : 41);
+		const XmlNode &list = data.child(lists[i]);
+		for (uint j = 0; j < list.childCount(); j++) {
+			Movement *movement = hero->getMovement(list[j].attrInt("id", 0));
+			if (movement)
+				movement->_loopDelay = i == 0 ? static_cast<int>(83.0f / speed) : (i == 1 ? 20 : 41);
 		}
 	}
 }
@@ -500,13 +397,16 @@ Common::Error GameLoader::openProject(const Common::Path &projectPath, int &widt
 			return Common::Error(Common::kNoGameDataFoundError, Common::String::format("Could not open the game archive %s", files[i].fileName));
 		SearchMan.add(Common::String("ngi-") + files[i].fileName, archive);
 	}
+	// the iOS data is the data/ directory of the unpacked .app, next to the binary
+	if (g_ngi->_gameDescription->desc.platform == Common::kPlatformIOS)
+		SearchMan.add("ngi-ios", new Common::FSDirectory(gameDirectory, 8, false, true, false));
 
 	_gameProject.reset(new GameProject());
 	GameProject &project = *_gameProject;
 	g_ngi->_gameProject = _gameProject.get(); // the controllers find their scenes while the data loads
-	if (g_ngi->_gameVersion >= 201509) {
+	if (g_ngi->_gameVersion >= 201501) {
 		g_ngi->_preloadManager.reset(new PreloadManager); // before the scenes
-		g_ngi->_exitManager.reset(new ExitManager); // before the scenes
+		g_ngi->_exitManager.reset(new Fullpipe::ExitManager); // before the scenes
 	}
 	loadTextureSizes(project);
 
@@ -515,6 +415,8 @@ Common::Error GameLoader::openProject(const Common::Path &projectPath, int &widt
 	if (!project._document)
 		return Common::Error(Common::kNoGameDataFoundError, "Could not read the Full Pipe project");
 	project.initFromDocument(project._document->child("PROJECT"));
+	if (g_ngi->_gameVersion >= 201501)
+		g_ngi->loadTexts(); // CGame::Create (FDD50)
 	width = project._width;
 	height = project._height;
 	return Common::kNoError;
@@ -528,14 +430,14 @@ Common::Error GameLoader::createContent() {
 	project._createInventory = node.attrBool("create_inv", true);
 	project._createWaitScreen = node.attrBool("create_waitscreen", true);
 	project._debugFont = node.attrStr("dbg_font", "");
-	if (g_ngi->_gameVersion >= 201509)
+	if (g_ngi->_gameVersion >= 201501)
 		g_ngi->debugger().init(project._debugFont);
 	g_ngi->incrementLoadingPercent(1);
 	if (!project._objectIds.load("data/obj.h"))
 		return Common::Error(Common::kNoGameDataFoundError, "Could not read the Full Pipe object IDs");
 	g_ngi->incrementLoadingPercent(1);
 	project.createContent(node);
-	if (g_ngi->_gameVersion >= 201509) {
+	if (g_ngi->_gameVersion >= 201501) {
 		// after start and entrance; their controllers and Init come later
 		if (project._createInventory)
 			createInventory();
@@ -599,7 +501,7 @@ void GameProject::createContent(const XmlNode &project) {
 
 // CSplashScreenController::CreateControllers (1A6B8C): the controllers in its order, -1 is a unit,
 // 0 and 1 are the inventory and the wait screen
-static void createSceneControllers(SplashScreenController *splash) {
+static void createSceneControllers(Fullpipe::SplashScreenController *splash) {
 	static const int order[] = {
 		-1, SC_DBGMENU, SC_COMMON, SC_CATALOG,
 		-1, SC_INV, SC_1, SC_2,
@@ -624,7 +526,7 @@ static void createSceneControllers(SplashScreenController *splash) {
 			if (splash)
 				splash->incPercent(1);
 		} else {
-			createSceneController(sceneId);
+			Fullpipe::createSceneController(sceneId);
 		}
 	}
 	if (splash)
@@ -657,50 +559,43 @@ Common::Error GameLoader::onShow() {
 }
 
 // CSplashScreenController::CreateControllers (1A6B8C): after the controllers
-Common::Error GameLoader::createControllers(SplashScreenController *splash) {
+Common::Error GameLoader::createControllers(Fullpipe::SplashScreenController *splash) {
 	GameProject &project = *_gameProject;
-	const bool xml2015 = g_ngi->_gameVersion >= 201509;
+	const bool xml2015 = g_ngi->_gameVersion >= 201501;
 	if (xml2015)
 		createSceneControllers(splash);
 
-	// CStateManager::InitData (19F814): data.xml
-	if (project._startSceneId == SC_INTRO1) {
-		XMLWalkParser walkParser(project._walkData);
-		if (!walkParser.loadFile("data/data.xml") || !walkParser.parse())
-			return Common::Error(Common::kNoGameDataFoundError, "Could not read the Full Pipe walking movements");
-	}
-
 	_gameVar = new GameVar();
 	GameVar *states = _gameVar->addSubVarAsInt("OBJSTATES", 0);
-	XMLObjectStateParser stateParser(*states);
-	if (!stateParser.loadFile("data/objstates.xml") || !stateParser.parse())
-		return Common::Error(Common::kNoGameDataFoundError, "Could not read the object states");
-	if (!xml2015)
-		g_ngi->setState(sO_EggCracker, g_ngi->getStateValue(sO_EggCracker, sO_DidNotCrackEgg));
-	XMLSceneDataParser sceneDataParser(*_gameVar);
-	if (!sceneDataParser.loadFile("data/data.xml") || !sceneDataParser.parse())
-		return Common::Error(Common::kNoGameDataFoundError, "Could not read the scene data");
-	if (xml2015) {
-		XMLPassageParser passageParser(_preloadItems, project._objectIds);
-		if (!passageParser.loadFile("data/data.xml") || !passageParser.parse())
-			return Common::Error(Common::kNoGameDataFoundError, "Could not read the lift passages");
-	} else {
-		g_ngi->lift_resetButtons(); // CStateManager::SetStartStates does it from 201509 on
-	}
-
 	if (!xml2015) {
-		// before 201509 the inventory is made, initialised and given its controller here
+		// from 201501 on CStateManager holds the object states, OBJSTATES keeps SAVEGAME only
+		XMLObjectStateParser stateParser(*states);
+		if (!stateParser.loadFile("data/objstates.xml") || !stateParser.parse())
+			return Common::Error(Common::kNoGameDataFoundError, "Could not read the object states");
+		g_ngi->setState(sO_EggCracker, g_ngi->getStateValue(sO_EggCracker, sO_DidNotCrackEgg));
+	}
+	if (!xml2015) {
+		// from 201501 on the readers of data.xml take the nodes of CStateManager::GetRootData
+		XMLSceneDataParser sceneDataParser(*_gameVar);
+		if (!sceneDataParser.loadFile("data/data.xml") || !sceneDataParser.parse())
+			return Common::Error(Common::kNoGameDataFoundError, "Could not read the scene data");
+
+		// before 201501 the inventory is made, initialised and given its controller here
 		if (project._createInventory) {
 			createInventory();
 			if (!g_ngi->_inventory)
 				return Common::Error(Common::kNoGameDataFoundError, "Could not read the inventory");
 			g_ngi->_inventory->init();
-			createSceneController(0);
+			Fullpipe::createSceneController(0);
 		}
 		_gameVar->addSubVarAsInt("CHAPTERS", 0);
 		return Common::kNoError;
 	}
 
+	// CStateManager::InitData (19F814): data.xml, before the objects are read
+	g_ngi->_stateManager.reset(new Fullpipe::StateManager);
+	if (!g_ngi->_stateManager->initData("data/data.xml"))
+		return Common::Error(Common::kNoGameDataFoundError, "Could not read the scene data");
 	Common::Error result = onShow();
 	if (result.getCode() != Common::kNoError)
 		return result;
@@ -711,8 +606,7 @@ Common::Error GameLoader::createControllers(SplashScreenController *splash) {
 		return Common::Error(Common::kNoGameDataFoundError, "Could not read the interactions");
 	if (splash)
 		splash->incPercent(5);
-	// CStateManager::Init (objstates.xml), SetStartStates, SetActivity; GameVar stays the save store
-	g_ngi->_stateManager.reset(new StateManager);
+	// CStateManager::Init (objstates.xml), SetStartStates, SetActivity
 	if (!g_ngi->_stateManager->init("data/objstates.xml"))
 		return Common::Error(Common::kNoGameDataFoundError, "Could not read the object states");
 	if (splash)
@@ -723,46 +617,46 @@ Common::Error GameLoader::createControllers(SplashScreenController *splash) {
 		splash->incPercent(5);
 	_gameVar->addSubVarAsInt("CHAPTERS", 0);
 
-	g_ngi->_hintManager.reset(new HintManager);
+	g_ngi->_hintManager.reset(new Fullpipe::HintManager);
 	g_ngi->_hintManager->init("data/hints.xml");
-	g_ngi->_help.reset(new Help);
+	g_ngi->_help.reset(new Fullpipe::Help);
 	g_ngi->_help->init("data/help.xml");
-	g_ngi->_objHelperManager.reset(new ObjHelperManager);
+	g_ngi->_objHelperManager.reset(new Fullpipe::ObjHelperManager);
 	g_ngi->_objHelperManager->init("data/objhelpers.xml");
-	g_ngi->_objHelperHint.reset(new ObjHelperHint);
+	g_ngi->_objHelperHint.reset(new Fullpipe::ObjHelperHint);
 	g_ngi->_objHelperHint->init("data/objhints.xml");
 	g_ngi->_exitManager->init("data/exits.xml"); // CExitManager::Init: the exits of all scenes
 	if (splash)
 		splash->incPercent(5);
-	g_ngi->_chapterManager.reset(new ChapterManager); // a CSingleton: CTask::Init finds it before its Init
-	g_ngi->_taskManager.reset(new TaskManager);
+	g_ngi->_chapterManager.reset(new Fullpipe::ChapterManager); // a CSingleton: CTask::Init finds it before its Init
+	g_ngi->_taskManager.reset(new Fullpipe::TaskManager);
 	if (!g_ngi->_taskManager->init("data/tasks.xml", project._objectIds))
 		return Common::Error(Common::kNoGameDataFoundError, "Could not read the tasks");
-	g_ngi->_tutorialManager.reset(new TutorialManager);
+	g_ngi->_tutorialManager.reset(new Fullpipe::TutorialManager);
 	g_ngi->_tutorialManager->init("data/tutorials.xml");
 	if (!g_ngi->_chapterManager->init("data/chapter.xml"))
 		return Common::Error(Common::kNoGameDataFoundError, "Could not read the chapters");
-	g_ngi->_catalogManager.reset(new CatalogManager);
+	g_ngi->_catalogManager.reset(new Fullpipe::CatalogManager);
 	g_ngi->_catalogManager->init("data/catalog.xml");
-	g_ngi->_map.reset(new Map); // CMap, CMap::Reset
+	g_ngi->_map.reset(new Fullpipe::Map); // CMap, CMap::Reset
 	g_ngi->_map->reset();
-	g_ngi->_tremble.reset(new Tremble);
+	g_ngi->_tremble.reset(new Fullpipe::Tremble);
 	if (!g_ngi->_tremble->init("data/tremble.xml", project._objectIds))
 		return Common::Error(Common::kNoGameDataFoundError, "Could not read the tremble objects");
-	g_ngi->_noActionLogger.reset(new NoActionLogger);
+	g_ngi->_noActionLogger.reset(new Fullpipe::NoActionLogger);
 	if (splash)
 		splash->incPercent(5);
 	// CAchievementsManager::Init (after CCatalogManager::Init): achievements.xml
-	g_ngi->_achievementsManager.reset(new AchievementsManager);
+	g_ngi->_achievementsManager.reset(new Fullpipe::AchievementsManager);
 	g_ngi->_achievementsManager->init("data/achievements.xml");
-	createSceneController(SC_ACHIEVEMENTS); // CAchievementsController
-	createSceneController(SC_ACHIEVEMENT); // CAchievementController
+	Fullpipe::createSceneController(SC_ACHIEVEMENTS); // CAchievementsController
+	Fullpipe::createSceneController(SC_ACHIEVEMENT); // CAchievementController
 	if (splash)
 		splash->incPercent(5);
 	g_ngi->_preloadManager->loadFonts(); // CPreloadManager::LoadFonts
 	if (splash)
 		splash->incPercent(5);
-	setManSpeed(_gameVar, 4.0f); // CUtils::SetManSpeed
+	setManSpeed(4.0f); // CUtils::SetManSpeed
 	return Common::kNoError;
 }
 

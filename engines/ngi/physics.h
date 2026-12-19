@@ -22,7 +22,7 @@
 #ifndef NGI_PHYSICS_H
 #define NGI_PHYSICS_H
 
-#include "ngi/box2d/Box2D.h"
+#include "ngi/physics/box2d/Box2D.h"
 
 #include "common/array.h"
 #include "common/hashmap.h"
@@ -139,9 +139,7 @@ struct ContactPoint {
 /** Android _COLLISION_INFO: what a physical object is told about a contact */
 struct CollisionInfo {
 	PhysicalObject *_other = nullptr; // +0: the object on the other side
-	Geom *_otherGeom = nullptr; // +4: its geometry (Begin and EndContact)
-	ContactPoint _point; // +8 (PreSolve)
-	const b2ContactImpulse *_impulse = nullptr; // +36 (PostSolve)
+	ContactPoint _point; // +8 (PreSolve fills it for OnCollide)
 	b2Contact *_contact = nullptr; // +40
 };
 
@@ -151,7 +149,6 @@ public:
 	explicit PhysicalObject(Scene *scene); // 117B30
 	explicit PhysicalObject(PhysicalObject *source); // 117C60
 	~PhysicalObject() override; // 116F08
-	using GameObject::setPos;
 
 	void init(const XmlNode &node) override; // 117E88
 	int processMessage(Command *command) override; // 116DC4
@@ -162,10 +159,10 @@ public:
 	virtual void update(uint32 elapsed); // 11736E
 	virtual void render(const Vector2 &scroll); // 116E40
 	virtual void onCollide(CollisionInfo &info) {} // 116DC8
-	virtual void beginContact(CollisionInfo &info) {} // 116DCA
-	virtual void endContact(CollisionInfo &info) {} // 116DCC
+	virtual void beginContact() {} // 116DCA
+	virtual void endContact() {} // 116DCC
 	virtual void preSolve(CollisionInfo &info) {} // 116DCE
-	virtual void postSolve(CollisionInfo &info) {} // 116DD0
+	virtual void postSolve() {} // 116DD0
 	virtual void setPos(Vector2 pos); // 116FCC
 	virtual void setPos(float x, float y); // 116DD2
 	virtual BoundBox getBoundBox() const; // 117548
@@ -240,7 +237,7 @@ class PhysController : public GObject {
 public:
 	~PhysController() override {}
 	virtual void jointDestroyed(b2Joint *joint) {}
-	virtual void geomDestroyed(Geom *geom) {}
+	virtual void geomDestroyed() {}
 	virtual void beginContact(b2Contact *contact) {}
 	virtual void endContact(b2Contact *contact) {}
 	virtual void preSolve(b2Contact *contact, const b2Manifold *oldManifold) {}
@@ -368,7 +365,7 @@ public:
 	void setZ(float z); // 114132
 	void setRotate(); // 114830
 	void recalcVisible(); // 114928
-	void setVisibleObj(GameObject *object, bool dontScale); // 114AA8
+	void setVisibleObj(VisibleObject *object, bool dontScale); // 114AA8
 	void onRender(float scrollX, float scrollY); // 114D40
 
 	int _dx = 0; // +0
@@ -381,7 +378,7 @@ public:
 	float _blue = 0.0f; // +40
 	float _alpha = 0.0f; // +44
 	int _thickness = 0; // +48
-	GameObject *_visObj = nullptr; // +52
+	VisibleObject *_visObj = nullptr; // +52
 	Geom *_geom; // +56
 
 private:

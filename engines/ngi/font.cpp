@@ -30,28 +30,55 @@
 
 namespace NGI {
 
+// CSingleton<CTextContainer>::GetInst and CTextContainer::Load (CGame::Create)
+void NGIEngine::loadTexts() {
+	if (_textContainer)
+		return;
+	_textContainer.reset(new TextContainer());
+	if (!_textContainer->load(Common::Path(Common::String("data/res_") + getResourceLocale())))
+		warning("Could not load the texts of the game");
+}
+
+// CTextContainer::GetText (125834)
 Common::String NGIEngine::getText(const Common::String &id) {
-	if (!_textContainer) {
-		_textContainer.reset(new TextContainer());
-		if (!_textContainer->load(Common::Path(Common::String("data/res_") + getResourceLocale())))
-			warning("Could not load the texts of the game");
-	}
+	loadTexts(); // loaded by CGame::Create from 201501 on, else at first use
 	return _textContainer->getText(id);
 }
 
+// CTextContainer::GetTextNode (1255D8)
 const XmlNode *NGIEngine::getTextNode(const Common::String &id) {
-	getText(id);
+	loadTexts();
 	return _textContainer->getTextNode(id);
 }
 
-const BitmapFont *NGIEngine::getFont(const Common::String &name) {
+// CFontController::GetFont (FC030): reads the font file, the pages come with loadFonts
+BitmapFont *NGIEngine::getFont(const Common::String &name) {
 	if (!_fonts.contains(name)) {
 		Common::SharedPtr<BitmapFont> font(new BitmapFont());
-		if (!font->load(Common::Path(Common::String("data/res_") + getResourceLocale()).join("Fonts").join(name)))
-			font.reset();
+		font->create(Common::Path(Common::String("data/res_") + getResourceLocale()).join("Fonts").join(name));
 		_fonts[name] = font;
+		_fontList.push_back(font.get()); // CFontController::AddFont (FB6E4)
+		if (_gameVersion < 201501) // no CPreloadManager::LoadFonts there
+			font->loadPages();
 	}
 	return _fonts[name].get();
+}
+
+// CFontController::Load (FAB48): the pages of the fonts asked for so far
+uint NGIEngine::loadFonts() {
+	uint size = 0;
+	for (BitmapFont *font : _fontList)
+		font->loadPages(&size);
+	return size;
+}
+
+// D6516: what a text of this language is in the other one, for the strings that the managers keep
+void TextContainer::retranslation(const TextContainer &other, Common::StringMap &map) const {
+	for (const auto &entry : _strings) {
+		const Common::String &text = other._strings.getValOrDefault(entry._key, entry._value);
+		if (text != entry._value && !entry._value.empty() && !map.contains(entry._value))
+			map[entry._value] = text;
+	}
 }
 
 namespace {
@@ -187,6 +214,10 @@ Common::Array<Common::String> splitBy(const Common::String &text, char separator
 	return parts;
 }
 
+static int roundAwayFromZero(float value) {
+	return (int)(value + (value < 0.0f ? -0.5f : 0.5f));
+}
+
 // CFont::Load (FAA08): the page of the cache; it stays loaded, the glyphs are blitted from it
 Texture *loadPage(const Common::Path &path) {
 	Texture *page = createTexture(path);
@@ -206,6 +237,7 @@ bool BitmapFont::init(const XmlNode &document, const Common::Path &path) {
 		_strokeThickness = info.attrInt("srokeThickness", 2);
 		_strokeColor = info.attrColor("srokeColor", 0, 0, 0, 1);
 		_strokeHeight = info.attrFloat("srokeHeight", 0.3f);
+		_noScale = info.attrBool("noScale", false);
 		_outline = info.attrFloat("outline", 0.0f);
 		_extraLineSpacing = info.attrFloat("add_spacing", 0.0f);
 		const Common::Array<Common::String> spacing = splitBy(info.attrStr("spacing", "0,0"), ',');
@@ -241,7 +273,6 @@ bool BitmapFont::init(const XmlNode &document, const Common::Path &path) {
 			if (g.advance == 0.0f)
 				g.advance = g.source.w;
 			g.page = static_cast<int>(node.attrFloat("page", 0.0f));
-			_maxWidth = MAX(_maxWidth, getCharWidth(id));
 		}
 
 		// std::map insert: the first amount of a pair stays
@@ -274,17 +305,19 @@ bool BitmapFont::init(const XmlNode &document, const Common::Path &path) {
 		g.source.w = node.attrFloat("tw", 0.0f);
 		g.source.h = node.attrFloat("th", 0.0f);
 		g.advance = g.source.w;
-		_maxWidth = MAX(_maxWidth, getCharWidth(id));
 	}
 	return true;
 }
 
 // CFont::Load (FAA08): a unit per page, per glyph, and per page unloaded
-bool BitmapFont::loadPages() {
+bool BitmapFont::loadPages(uint *size) {
+	const bool first = _pages.empty(); // CharRect::Load (F939E) counts a glyph once
+	_pages.clear();
 	for (uint i = 0; i < _pagePaths.size(); i++) {
 		Texture *page = loadPage(_pagePaths[i]);
 		if (page->getDimensions().x == 0) {
 			warning("Missing bitmap font page");
+			clearGlyphs();
 			return false;
 		}
 		_pages.push_back(page);
@@ -300,14 +333,18 @@ bool BitmapFont::loadPages() {
 		const Glyph &g = _glyphs[id];
 		if (g.page < 0 || static_cast<uint>(g.page) >= _pages.size()) {
 			warning("Unknown bitmap font page");
+			clearGlyphs();
 			return false;
 		}
-		const Dims size = _pages[g.page]->getDimensions();
+		const Dims dims = _pages[g.page]->getDimensions();
 		const GlyphRect &r = g.source;
-		if (r.left < 0 || r.top < 0 || r.w < 0 || r.h < 0 || r.left > size.x - r.w || r.top > size.y - r.h) {
+		if (r.left < 0 || r.top < 0 || r.w < 0 || r.h < 0 || r.left > dims.x - r.w || r.top > dims.y - r.h) {
 			warning("Glyph outside bitmap font page");
+			clearGlyphs();
 			return false;
 		}
+		if (size && first) // CTexture::GetSizeInMemory of the glyph
+			*size += 4 * roundAwayFromZero(r.w) * roundAwayFromZero(r.h);
 		g_ngi->incrementLoadingPercent(1);
 	}
 
@@ -316,10 +353,24 @@ bool BitmapFont::loadPages() {
 	return true;
 }
 
+void BitmapFont::clearGlyphs() {
+	_glyphs.clear();
+	_pages.clear();
+}
+
+// CFont::CFont (FB720)
+bool BitmapFont::create(const Common::Path &path) {
+	Common::ScopedPtr<XmlNode> document(loadXmlDocument(path));
+	if (!document || !init(*document, path)) {
+		warning("Could not read bitmap font %s", path.toString().c_str());
+		return false;
+	}
+	return true;
+}
+
 bool BitmapFont::load(const Common::Path &path) {
 	BitmapFont font;
-	Common::ScopedPtr<XmlNode> document(loadXmlDocument(path));
-	if (!document || !font.init(*document, path) || !font.loadPages() || font._glyphs.empty()) {
+	if (!font.create(path) || !font.loadPages() || font._glyphs.empty()) {
 		warning("Could not load bitmap font %s", path.toString().c_str());
 		return false;
 	}
@@ -334,6 +385,13 @@ const BitmapFont::Glyph &BitmapFont::glyph(uint32 chr) const {
 float BitmapFont::getCharAdvance(uint32 chr) const {
 	const Glyph &g = glyph(chr);
 	return g.advance + g.offset.x + 2 * _outline + _spacing.x;
+}
+
+int BitmapFont::getMaxCharWidth() const {
+	int width = 0;
+	for (const auto &entry : _glyphs)
+		width = MAX(width, getCharWidth(entry._key));
+	return width;
 }
 
 int BitmapFont::getCharWidth(uint32 chr) const {
@@ -433,13 +491,12 @@ Vector2 BitmapFont::getWrappedTextSize(const Common::String &text, float width, 
 	return size;
 }
 
-static int roundAwayFromZero(float value) {
-	return (int)(value + (value < 0.0f ? -0.5f : 0.5f));
-}
-
 // CFont::PrintRotate (FA358), PrintCharRotate (F9880), CRender::DrawFontQuadRotate (11E16C):
 // glyph quad corners turned about the text start (CalcRotatePoints), plain 2D rotation + pivot
-void BitmapFont::printRotate(Graphics::ManagedSurface &target, const Common::String &text, float x, float y, float angle) const {
+Vector2 BitmapFont::printRotate(Graphics::ManagedSurface &target, const Common::String &text, float x, float y, float angle, const XmlColor &color, float z) const {
+	// no colour, no stroke line: no data has a text colour, CFont +100 is never set
+	(void)color;
+	(void)z;
 	const float cosine = cosf(angle);
 	const float sine = sinf(angle);
 	const Common::Point wide = &target == &g_ngi->_backgroundSurface ? Common::Point(g_ngi->_wideOfs, 0) : Common::Point();
@@ -513,6 +570,10 @@ void BitmapFont::printRotate(Graphics::ManagedSurface &target, const Common::Str
 		}
 		advance += getCharAdvance((byte)text[i]) + kerning;
 	}
+	Vector2 size;
+	size.x = advance;
+	size.y = 0;
+	return size;
 }
 
 // CFont::Print (F9E40): the line without alignment, every character
@@ -561,11 +622,8 @@ Vector2 BitmapFont::getSize(byte chr) const {
 
 // CFont::PrintChar (F9700): z is the depth of the quad, there is none here
 Vector2 BitmapFont::printChar(Graphics::ManagedSurface &target, const XmlColor &color, float x, float y, float z, byte chr, float kerning) const {
-	static bool warnedColor = false;
-	if (!warnedColor && (color.r != 1.0f || color.g != 1.0f || color.b != 1.0f || color.a != 1.0f)) {
-		warning("STUB/untested: CFont::PrintChar: the colour %g %g %g %g is not applied (the glyphs are drawn as they are)", color.r, color.g, color.b, color.a);
-		warnedColor = true;
-	}
+	// the colour is not applied: the text colours of the data of every build are white
+	(void)color;
 	(void)z;
 	const Glyph &g = glyph(chr);
 	if (!g.source.isEmpty())
@@ -573,8 +631,7 @@ Vector2 BitmapFont::printChar(Graphics::ManagedSurface &target, const XmlColor &
 	Vector2 size;
 	size.x = g.advance + g.offset.x + kerning + 2 * _outline + _spacing.x;
 	size.y = g.source.height() + g.offset.y + 2 * _outline + _spacing.y;
-	if (_stroke) {
-		warning("STUB/untested: CFont::PrintChar: the stroke line (CFont +100) is drawn as a filled bar");
+	if (_stroke) { // CFont +100 is only ever set to 0 (the constructor)
 		const Common::Point wide = &target == &g_ngi->_backgroundSurface ? Common::Point(g_ngi->_wideOfs, 0) : Common::Point();
 		const int lineY = roundAwayFromZero(y + _size * (1.0f - _strokeHeight));
 		const Common::Rect bar(roundAwayFromZero(x), lineY, roundAwayFromZero(x + size.x), lineY + _strokeThickness);

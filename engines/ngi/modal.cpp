@@ -22,13 +22,13 @@
 #include "engines/metaengine.h"
 #include "ngi/ngi.h"
 
-#include "ngi/fullpipe/constants.h"
+#include "ngi/adv/fullpipe/constants.h"
 #include "ngi/gameloader.h"
 #include "ngi/messages.h"
 #include "ngi/modal.h"
 #include "ngi/motion.h"
-#include "ngi/fullpipe/objectnames.h"
-#include "ngi/fullpipe/scenes.h"
+#include "ngi/adv/fullpipe/objectnames.h"
+#include "ngi/adv/fullpipe/scenes.h"
 #include "ngi/statics.h"
 
 #include "engines/savestate.h"
@@ -171,6 +171,9 @@ bool ModalIntro::init(int counterdiff) {
 		_countDown = 150;
 		_introFlags = (_introFlags & 0xf7) | 0x21;
 		g_ngi->findScene(SC_INTRO1)->findPictureObjectById(PIC_IN1_PIPETITLE, 0)->_flags &= 0xfffb;
+		_stillRunning = 0;
+
+		return true;
 	}
 
 	if (!(_introFlags & 0x20)) {
@@ -387,12 +390,32 @@ static bool checkSkipVideo(const Common::Event &event) {
 	case Common::EVENT_QUIT:
 	case Common::EVENT_RETURN_TO_LAUNCHER:
 		return true;
+	case Common::EVENT_KEYDOWN:
+		// ModalVideoPlayer_handleMessage (42D980): Enter, ESC and space end the video
+		return g_ngi->_game->videoEndsOnKey() && (event.kbd.keycode == Common::KEYCODE_RETURN ||
+				event.kbd.keycode == Common::KEYCODE_ESCAPE || event.kbd.keycode == Common::KEYCODE_SPACE);
+	case Common::EVENT_LBUTTONDOWN:
+	case Common::EVENT_RBUTTONDOWN:
+		// ModalVideoPlayer_handleMessage (428020): the mouse buttons end the video of popovich
+		return g_ngi->_game->videoEndsOnMouse();
 	default:
 		return false;
 	}
 }
 
+// ModalVideoPlayer_ctor (427EF0): popovich stops the sounds and the music
+ModalVideoPlayer::ModalVideoPlayer() {
+	g_ngi->_game->onVideoPlayerCreated();
+}
+
 void ModalVideoPlayer::play(const char *filename) {
+	// ModalVideoPlayer_init (42D940, 427FE0) hides the cursor while the video plays
+	if (g_ngi->_game->videoHidesCursor())
+		g_ngi->setCursor(0);
+
+	// ModalVideoPlayer_play (428080): the screen is black before the video starts
+	g_ngi->_game->onVideoPlay();
+
 	if (!_decoder.loadFile(filename))
 		return;
 
@@ -432,6 +455,7 @@ void ModalVideoPlayer::play(const char *filename) {
 
 finish:
 	_decoder.close();
+	g_ngi->_game->onVideoEnd();
 }
 
 MapWindow::MapWindow() {
@@ -552,7 +576,7 @@ bool MapWindow::init2(int counterdiff) {
 		_highlightedPic = hpic;
 
 		if (hpic) {
-			PreloadItem pitem;
+			WinPreloadItem pitem;
 
 			pitem.preloadId1 = g_ngi->_currentScene->_sceneId;
 			pitem.sceneId = getSceneId(hpic->_id);
@@ -589,7 +613,7 @@ bool MapWindow::init2(int counterdiff) {
 
 int MapWindow::getSceneId(int picId) {
 	for (uint i = 0; i < g_ngi->_gameLoader->_preloadItems.size(); i++) {
-		PreloadItem &pitem = g_ngi->_gameLoader->_preloadItems[i];
+		WinPreloadItem &pitem = g_ngi->_gameLoader->_preloadItems[i];
 
 		if (pitem.preloadId1 == SC_MAP && pitem.preloadId2 == picId) {
 			return pitem.sceneId;
@@ -711,10 +735,6 @@ void MapWindow::initMap() {
 		_picI03->_flags &= 0xFFFB;
 	}
 
-	g_system->warpMouse(400 + g_ngi->_wideOfs, 300);
-	g_ngi->_mouseScreenPos.x = 400;
-	g_ngi->_mouseScreenPos.y = 300;
-
 	g_ngi->setArcadeOverlay(PIC_CSR_MAP);
 }
 
@@ -724,7 +744,7 @@ void MapWindow::clickButton(PictureObject *pic) {
 		return;
 	}
 
-	PreloadItem *pitem = nullptr;
+	WinPreloadItem *pitem = nullptr;
 
 	for (uint i = 0; i < g_ngi->_gameLoader->_preloadItems.size(); i++)
 		if (g_ngi->_gameLoader->_preloadItems[i].preloadId2 == SC_MAP) {
@@ -733,14 +753,14 @@ void MapWindow::clickButton(PictureObject *pic) {
 		}
 
 	if (!pitem) {
-		PreloadItem preload;
+		WinPreloadItem preload;
 
 		preload.preloadId2 = SC_MAP;
 		g_ngi->_gameLoader->addPreloadItem(preload);
 		pitem = &g_ngi->_gameLoader->_preloadItems[g_ngi->_gameLoader->_preloadItems.size() - 1];
 	}
 
-	PreloadItem *pitem2 = nullptr;
+	WinPreloadItem *pitem2 = nullptr;
 
 	for (uint i = 0; i < g_ngi->_gameLoader->_preloadItems.size(); i++)
 		if (g_ngi->_gameLoader->_preloadItems[i].preloadId1 == SC_MAP &&
@@ -900,7 +920,8 @@ PictureObject *MapWindow::getScenePicture(int sceneId) {
 	if (picId)
 		return _mapScene->findPictureObjectById(picId, 0);
 
-	error("MapWindow::getScenePicture(): Unknown scene id: %d", g_ngi->_currentScene->_sceneId);
+	// MapWindow_getScenePicture (409080): no map picture for the scene
+	return nullptr;
 }
 
 PictureObject *MapWindow::getSceneHPicture(PictureObject *obj) {
@@ -1005,7 +1026,7 @@ bool MapWindow::isSceneEnabled(int sceneId) {
 	return false;
 }
 
-bool MapWindow::checkScenePass(PreloadItem *item) {
+bool MapWindow::checkScenePass(WinPreloadItem *item) {
 	bool res = true;
 
 	switch (item->preloadId1) {
@@ -1121,6 +1142,9 @@ bool ModalFinal::init(int counterdiff) {
 	}
 
 	unloadScenes();
+
+	// ModalFinal_init (430A00): the object is deleted, its destructor restores the volume
+	delete this;
 
 	g_ngi->_modalObject = new ModalCredits();
 
@@ -1240,6 +1264,9 @@ bool ModalCredits::init(int counterdiff) {
 	} else {
 		if (_parentObj)
 			return 0;
+
+		// CreditsController_init (431590): the object is deleted before the menu is made
+		delete this;
 
 		MainMenu *menu = new MainMenu;
 
@@ -1567,7 +1594,7 @@ void MainMenu::updateSoundVolume(Sound &snd) {
 	if (!snd._objectId)
 		return;
 
-	AniObject *ani = g_ngi->_currentScene->findAniObjectById(snd._objectId, -1);
+	AniObject *ani = g_ngi->_currentScene->findAniObjectByCopy(snd._objectId);
 	if (!ani)
 		return;
 
@@ -1674,15 +1701,20 @@ void MainMenu::updateSliderPos() {
 }
 
 int MainMenu::checkHover(Common::Point &point) {
+	// MainMenu_checkHover (433320): every area is updated, the last hit wins
+	int hit = -1;
+
 	for (uint i = 0; i < _areas.size(); i++) {
 		if (_areas[i].picObjL->hit(point.x, point.y)) {
 			_areas[i].picObjL->_flags |= 4;
-
-			return i;
+			hit = i;
 		} else {
 			_areas[i].picObjL->_flags &= 0xFFFB;
 		}
 	}
+
+	if (hit >= 0)
+		return hit;
 
 	if (isOverArea(_areas[_menuSliderIdx].picObjL, &point)) {
 		_areas[_menuSliderIdx].picObjL->_flags |= 4;
@@ -1707,10 +1739,8 @@ bool MainMenu::isOverArea(PictureObject *obj, Common::Point *point) {
 	int down = point->y - 11;
 	int up = point->y + 9;
 
-	if (left >= obj->_x && right < obj->_x + dims.x && down >= obj->_y && up < obj->_y + dims.y)
-		return true;
-
-	return false;
+	// MainMenu_isOverArea (433280): the box and the picture overlap
+	return left <= obj->_x + dims.x && obj->_x <= right && down <= obj->_y + dims.y && obj->_y <= up;
 }
 
 bool MainMenu::isSaveAllowed() {
@@ -2179,8 +2209,9 @@ void SaveGameDlg::setup(Scene *sc, int mode) {
 		} else {
 			w = 0;
 
-			for (uint j = 0; j < _arrayL.size(); j++) {
-				w += _arrayL[j]->getFullSize().x + 2;
+			// SaveGameDlg_setup (4319A0): the width of the 16 characters of the date
+			for (int j = 0; j < 16; j++) {
+				w += _arrayL[(byte)fileinfo.date[j]]->getFullSize().x + 2;
 			}
 		}
 
@@ -2193,7 +2224,7 @@ void SaveGameDlg::setup(Scene *sc, int mode) {
 }
 
 char *SaveGameDlg::getRetVal() {
-	if (_queryRes < 0)
+	if (_queryRes <= 0)
 		return nullptr;
 
 	return _files[_queryRes - 1].filename;
@@ -2256,15 +2287,8 @@ void SaveGameDlg::update() {
 
 	_bgr->render();
 
-	if (_queryDlg) {
-		_queryDlg->update();
-
-		return;
-	}
-
+	// SaveGameDlg_update (432120): the slots are drawn under the query dialog too
 	g_ngi->_cursorId = PIC_CSR_DEFAULT;
-
-	g_ngi->setCursor(g_ngi->_cursorId);
 
 	for (uint i = 0; i < _files.size(); i++) {
 		if (g_ngi->_mouseScreenPos.x < _files[i].fx1 || g_ngi->_mouseScreenPos.x > _files[i].fx2 ||
@@ -2298,10 +2322,19 @@ void SaveGameDlg::update() {
 			}
 		}
 	}
+
+	if (_queryDlg) {
+		_queryDlg->update();
+
+		return;
+	}
+
 	if (_cancelL->hit(g_ngi->_mouseScreenPos.x, g_ngi->_mouseScreenPos.y))
 		_cancelL->render();
 	else if (_okL->hit(g_ngi->_mouseScreenPos.x, g_ngi->_mouseScreenPos.y))
 		_okL->render();
+
+	g_ngi->setCursor(g_ngi->_cursorId);
 }
 
 bool SaveGameDlg::handleMessage(Command *cmd) {
@@ -2317,19 +2350,21 @@ bool SaveGameDlg::handleMessage(Command *cmd) {
 }
 
 void SaveGameDlg::processMouse(int x, int y) {
+	// SaveGameDlg_processMouse (4325A0): loading takes a slot with a file only
 	for (uint i = 0; i < _files.size(); i++) {
+		if (!_isSaving && _files[i].empty)
+			continue;
+
 		if (x >= _files[i].fx1 && x <= _files[i].fx2 && y >= _files[i].fy1 && y <= _files[i].fy2) {
 			_queryRes = i + 1;
 
-			if (_isSaving) {
-				if (!_files[i].empty) {
-					_queryDlg = new QueryDlg;
+			if (_isSaving && !_files[i].empty) {
+				_queryDlg = new QueryDlg;
 
-					_queryDlg->create(_menuScene, nullptr, PIC_MOV_BGR);
-				}
+				_queryDlg->create(_menuScene, nullptr, PIC_MOV_BGR);
 			}
 
-			return;
+			break;
 		}
 	}
 

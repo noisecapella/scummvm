@@ -24,6 +24,7 @@
 
 #include "ngi/ngi.h"
 #include "ngi/objects.h"
+#include "ngi/render.h"
 #include "ngi/gfx.h"
 #include "ngi/scene.h"
 #include "ngi/statics.h"
@@ -33,18 +34,12 @@
 namespace NGI {
 
 // CVisibleObject::Load and Unload (vtable slots 18 and 19)
-static void loadVisible(GameObject *object) {
-	if (PictureObject *picture = dynamic_cast<PictureObject *>(object))
-		picture->load();
-	else if (AniObject *ani = dynamic_cast<AniObject *>(object))
-		ani->load();
+static void loadVisible(VisibleObject *object) {
+	object->load();
 }
 
-static void unloadVisible(GameObject *object) {
-	if (PictureObject *picture = dynamic_cast<PictureObject *>(object))
-		picture->unload();
-	else if (AniObject *ani = dynamic_cast<AniObject *>(object))
-		ani->unload();
+static void unloadVisible(VisibleObject *object) {
+	object->unload();
 }
 
 // CZController::CZController (12AE94)
@@ -76,7 +71,7 @@ ZController::ZController(Scene *scene, const XmlNode &node) : _scene(scene) {
 		if (!item.changeY && startY == 0.0f) {
 			// the bottom edge, with the textures loaded for the size
 			loadVisible(item.object);
-			item.startY = item.object->pivotY() + item.object->getSize().y;
+			item.startY = item.object->getPositionF().y + item.object->getSizeF().y;
 			unloadVisible(item.object);
 		}
 		_items.push_back(item);
@@ -86,7 +81,7 @@ ZController::ZController(Scene *scene, const XmlNode &node) : _scene(scene) {
 void ZController::update() {
 	for (Item &item : _items) {
 		if (item.changeY)
-			item.startY = item.object->pivotY() + item.object->getSize().y;
+			item.startY = item.object->getPositionF().y + item.object->getSizeF().y;
 	}
 
 	// bubble sort: the lower the bottom edge, the earlier the item
@@ -113,12 +108,11 @@ void ZController::update() {
 		_items[last].object->_z = _items[last - 1].object->_z + 5;
 }
 
+// CZController::RenderDbg (12AD18)
 void ZController::renderDebug() const {
-	Graphics::ManagedSurface &target = g_ngi->_backgroundSurface;
-	const uint32 white = target.format.RGBToColor(255, 255, 255);
 	for (const Item &item : _items) {
-		const int x = item.object->pivotX();
-		target.fillRect(Common::Rect(x, item.startY, x + item.object->getSize().x, item.startY + 5), white);
+		const Vector2 size = item.object->getSizeF();
+		g_ngi->_render.drawQuad(0.0f, 1.0f, 0.0f, 1.0f, item.object->getPositionF().x, item.startY, size.x, 5.0f, 0.0f, false);
 	}
 }
 

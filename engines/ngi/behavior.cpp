@@ -26,6 +26,7 @@
 #include "ngi/statics.h"
 #include "ngi/messages.h"
 #include "ngi/xmlnode.h"
+#include "ngi/xmlwriter.h"
 
 namespace NGI {
 
@@ -116,8 +117,8 @@ BehaviorAni::BehaviorAni(Scene *scene, const XmlNode &node) {
 		if (child.name() != "BHVR_MOVE")
 			continue;
 		BehaviorMove move;
-		move._staticId = static_cast<int16>(ids.find(child.attrStr("static", "")));
-		move._movementId = static_cast<int16>(ids.find(child.attrStr("id", "")));
+		move._staticId = ids.find(child.attrStr("static", ""));
+		move._movementId = ids.find(child.attrStr("id", ""));
 		move._queueId = ids.find(child.attrStr("queue", ""));
 		move._delay = child.attrInt("delay", 0);
 		move._percent = child.attrInt("percent", 0);
@@ -222,8 +223,8 @@ void BehaviorAni::setXmlData(const XmlNode &node) {
 			continue;
 		}
 		BehaviorMove &move = _items[0]._moves[i];
-		move._staticId = static_cast<int16>(ids.find(child.attrStr("static", "")));
-		move._movementId = static_cast<int16>(ids.find(child.attrStr("id", "")));
+		move._staticId = ids.find(child.attrStr("static", ""));
+		move._movementId = ids.find(child.attrStr("id", ""));
 		move._queueId = ids.find(child.attrStr("queue", ""));
 		move._delay = child.attrInt("delay", 0);
 		move._percent = child.attrInt("percent", 0);
@@ -285,7 +286,7 @@ void BehaviorController::onHide() {
 void BehaviorController::onShow(Scene &scene) {
 	if (scene._putPrev)
 		return;
-	if (g_ngi->_gameVersion >= 201509) {
+	if (g_ngi->_gameVersion >= 201501) {
 		const int musicId = g_ngi->_soundManager.getCurrentMusId();
 		if (!musicId)
 			return;
@@ -380,12 +381,7 @@ bool BehaviorAni::canMove(uint item, Scene *scene, bool behavered) const {
 		result &= !scene->isQueuesProcessed(true);
 	if (_flags & 2)
 		result &= !scene->isTalked(0);
-	if (_flags & 12) {
-		static bool warnedUntested = false;
-		if (!warnedUntested)
-			warning("STUB/untested: CBehaviorAni::CanMove flags 4 and 8 (no data of the game uses them)");
-		warnedUntested = true;
-	}
+	// flags 4 and 8: no BHVR_ANI of any build's data uses them
 	if (_flags & 4)
 		result &= !behavered;
 	if (_flags & 8)
@@ -398,8 +394,7 @@ bool BehaviorAni::tryStartMove(uint item, const BehaviorMove &move, Scene *scene
 	AniObject *ani = _items[item]._ani;
 	if (!move.isEnabled() || move._timer < (uint32)move._delay)
 		return false;
-	const int curStatics = ani->currStatics() ? ani->currStatics()->_staticsId : 0;
-	if (curStatics != move._staticId || move._mirror != ((ani->_flags & 8) != 0))
+	if (ani->getStaticsId() != move._staticId || move._mirror != ((ani->_flags & 8) != 0))
 		return false;
 	if (!move._percent || g_ngi->_rnd.getRandomNumber(99) > move._percent)
 		return false;
@@ -527,6 +522,13 @@ void BehaviorController::updateMusic(uint32 elapsed) {
 }
 
 void BehaviorController::initBehavior(Scene *sc, GameVar *var) {
+	// the default scene of doSetScene (40C680) clears with a null scene and a null var
+	if (!sc || !var) {
+		clear();
+		_scene = sc;
+		return;
+	}
+
 	debugC(2, kDebugBehavior, "BehaviorController::initBehavior(%d, %s)", sc->_sceneId, transCyrillic(var->_varName));
 
 	clear();
@@ -605,6 +607,52 @@ void BehaviorController::setXmlData(const XmlNode &node) {
 		beh.updateAll(_scene);
 }
 
+// CBehaviorAni::GetXmlData (F38CC)
+void BehaviorAni::getXmlData(Common::String &text) const {
+	const ObjectIdList &ids = g_ngi->_gameProject->_objectIds;
+	xmlSerializeString(text, "id", ids.findName(getAniId()));
+	xmlSerializeU32(text, "flags", _flags);
+	xmlStartChildren(text);
+	if (_items.empty())
+		return;
+	for (const BehaviorMove &move : _items[0]._moves) {
+		xmlOpenNodeWithAttr(text, "BHVR_MOVE");
+		xmlSerializeString(text, "static", ids.findName(move._staticId));
+		xmlSerializeString(text, "id", ids.findName(move._movementId));
+		xmlSerializeString(text, "queue", ids.findName(move._queueId));
+		xmlSerializeInt(text, "delay", move._delay);
+		xmlSerializeInt(text, "percent", move._percent);
+		xmlSerializeInt(text, "enable", move.isEnabled() ? 1 : 0);
+		xmlSerializeInt(text, "mirror", move._mirror ? 1 : 0);
+		xmlCloseNodeWithAttr(text);
+	}
+}
+
+// CBehaviorSound::GetXmlData (F3CFC)
+void BehaviorSound::getXmlData(Common::String &text) const {
+	xmlSerializeString(text, "id", g_ngi->_gameProject->_objectIds.findName(_soundId));
+	xmlSerializeInt(text, "enable", _enabled ? 1 : 0);
+}
+
+// CBehaviorController::GetXmlData (F3D74)
+void BehaviorController::getXmlData(Common::String &text) const {
+	for (const BehaviorAni &beh : _behaviors) {
+		xmlOpenNodeWithAttr(text, "BHVR_ANI");
+		beh.getXmlData(text);
+		xmlCloseNode(text, "BHVR_ANI");
+	}
+	for (const BehaviorSound &sound : _sounds) {
+		xmlOpenNodeWithAttr(text, "BHVR_SOUND");
+		sound.getXmlData(text);
+		xmlCloseNodeWithAttr(text);
+	}
+	for (const BehaviorSound &music : _music) {
+		xmlOpenNodeWithAttr(text, "BHVR_MUSIC");
+		music.getXmlData(text);
+		xmlCloseNodeWithAttr(text);
+	}
+}
+
 // CBehaviorController::OnSetQueue (F3774): a new queue stops what its behavior started
 void BehaviorController::onSetQueue(uint key) {
 	for (BehaviorAni &beh : _behaviors) {
@@ -657,7 +705,7 @@ void BehaviorController::resetTimer(uint key) {
 bool BehaviorController::update(uint32 elapsed) {
 	if (!_isActive)
 		return false;
-	const bool timedBehaviors = g_ngi->_gameVersion >= 201509;
+	const bool timedBehaviors = g_ngi->_gameVersion >= 201501;
 	bool changed = false;
 
 	debugC(6, kDebugBehavior, "BehaviorController::update()");
@@ -667,9 +715,10 @@ bool BehaviorController::update(uint32 elapsed) {
 			continue;
 		}
 
+		// BehaviorController::update (401760) compares the counters unsigned
 		if (!beh._ani) {
 			beh._counter++;
-			if (beh._counter >= beh._counterMax)
+			if ((uint)beh._counter >= (uint)beh._counterMax)
 				updateBehavior(beh, beh._behaviorAnims[0]);
 
 			continue;
@@ -680,16 +729,19 @@ bool BehaviorController::update(uint32 elapsed) {
 			continue;
 		}
 
-		if (beh._ani->currStatics()->_staticsId == beh._staticsId) {
+		if (beh._ani->currStatics()->_id == beh._staticsId) {
 			beh._counter++;
-			if (beh._counter >= beh._counterMax) {
+			if ((uint)beh._counter >= (uint)beh._counterMax) {
 				if (beh._subIndex >= 0 && !(beh._flags & 1) && beh._ani->_messageQueueId <= 0) {
 					assert(beh._ani);
-					updateStaticAniBehavior(*beh._ani, beh._counter, beh._behaviorAnims[beh._subIndex]);
+					if (holdsStaticAni(beh))
+						beh._counter = 0;
+					else
+						updateStaticAniBehavior(*beh._ani, beh._counter, beh._behaviorAnims[beh._subIndex]);
 				}
 			}
 		} else {
-			beh._staticsId = beh._ani->currStatics()->_staticsId;
+			beh._staticsId = beh._ani->currStatics()->_id;
 			beh._counter = 0;
 			beh._subIndex = -1;
 
@@ -759,7 +811,7 @@ void BehaviorController::updateStaticAniBehavior(AniObject &ani, int delay, cons
 	if (mq) {
 		mq->setObjectCopy(-1, ani._copyId);
 		if (!mq->run(&ani)) {
-			g_ngi->_globalMessageQueueList->deleteQueueById(mq->_id);
+			g_ngi->_globalMessageQueueList->deleteQueueById(mq->_listId);
 		}
 	}
 }
@@ -787,7 +839,7 @@ void BehaviorController::enableAni(uint key, uint id, bool enable) {
 }
 
 void BehaviorController::enableMoves(AniObject *ani, int queueId, bool enable) {
-	if (g_ngi->_gameVersion >= 201509) {
+	if (g_ngi->_gameVersion >= 201501) {
 		if (ani)
 			enableAni(ani->getKey(), queueId, enable);
 		return;
@@ -809,7 +861,7 @@ void BehaviorController::enableMoves(AniObject *ani, int queueId, bool enable) {
 }
 
 void BehaviorController::enableAllQueuesForAni(AniObject *ani, int flag) {
-	if (g_ngi->_gameVersion >= 201509) {
+	if (g_ngi->_gameVersion >= 201501) {
 		if (ani)
 			enableAllQueuesForAni(ani->getKey(), flag != 0);
 		return;
@@ -836,7 +888,7 @@ void BehaviorController::enableAllQueuesForAni(uint key, bool enable) {
 
 BehaviorMove *BehaviorController::getAniQueue(AniObject *ani, int id1, int id2) {
 	for (uint i = 0; i < _behaviors.size(); i++) {
-		if (g_ngi->_gameVersion >= 201509) {
+		if (g_ngi->_gameVersion >= 201501) {
 			if (_behaviors[i]._items.empty() || _behaviors[i]._items[0]._ani != ani)
 				continue;
 			for (BehaviorMove &move : _behaviors[i]._items[0]._moves) {
@@ -899,7 +951,8 @@ void BehaviorAni::initAmbientBehavior(GameVar *var, Scene *sc) {
 		bi._behaviorMoves.push_back(BehaviorMove(var->getSubVarByIndex(i), sc, &delay));
 		BehaviorMove &move = bi._behaviorMoves.back();
 
-		if (move._delay < _counterMax)
+		// the delays are unsigned in the exe (401400)
+		if ((uint)move._delay < (uint)_counterMax)
 			_counterMax = move._delay;
 	}
 }
@@ -929,12 +982,12 @@ void BehaviorAni::initObjectBehavior(GameVar *var, Scene *sc, AniObject *ani) {
 	}
 
 	for (int i = 0; i < _animsCount; i++) {
-		int maxDelay = 0;
+		uint32 minDelay = 0;
 
-		_behaviorAnims.push_back(BehaviorAnim(var->getSubVarByIndex(i), sc, ani, &maxDelay));
+		_behaviorAnims.push_back(BehaviorAnim(var->getSubVarByIndex(i), sc, ani, &minDelay));
 
-		if (maxDelay < _counterMax)
-			_counterMax = maxDelay;
+		if (minDelay < (uint)_counterMax)
+			_counterMax = minDelay;
 	}
 }
 
@@ -943,7 +996,7 @@ BehaviorAnim::BehaviorAnim() {
 	_flags = 0;
 }
 
-BehaviorAnim::BehaviorAnim(GameVar *var, Scene *sc, AniObject *ani, int *minDelay) {
+BehaviorAnim::BehaviorAnim(GameVar *var, Scene *sc, AniObject *ani, uint32 *minDelay) {
 	_staticsId = 0;
 
 	*minDelay = 0xffffffff;
@@ -953,7 +1006,7 @@ BehaviorAnim::BehaviorAnim(GameVar *var, Scene *sc, AniObject *ani, int *minDela
 
 	Statics *st = ani->getStaticsByName(var->_varName);
 	if (st)
-		_staticsId = st->_staticsId;
+		_staticsId = st->_id;
 
 	int movesCount = var->getSubVarsCount();
 	if (movesCount) {
@@ -966,7 +1019,7 @@ BehaviorAnim::BehaviorAnim(GameVar *var, Scene *sc, AniObject *ani, int *minDela
 			BehaviorMove &move = _behaviorMoves.back();
 			totalPercent += delay;
 
-			if (move._delay < *minDelay)
+			if ((uint32)move._delay < *minDelay)
 				*minDelay = move._delay;
 		}
 
@@ -978,7 +1031,7 @@ BehaviorAnim::BehaviorAnim(GameVar *var, Scene *sc, AniObject *ani, int *minDela
 BehaviorMove::BehaviorMove(GameVar *subvar, Scene *sc, int *delay) {
 	_messageQueue = sc->getMessageQueueByName(subvar->_varName);
 	if (_messageQueue)
-		_queueId = _messageQueue->_queueId;
+		_queueId = _messageQueue->_id;
 
 	GameVar *vart = subvar->getSubVarByName("dwDelay");
 	if (vart)

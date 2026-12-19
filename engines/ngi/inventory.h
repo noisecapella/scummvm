@@ -50,9 +50,17 @@ struct InventoryPoolItem {
 	int field_C;
 	int obj;
 	int flags;
+	/** popovich +24: the fourth picture, drawn at the cursor while hovered (0 without one) */
+	int16 pictureObjectExtra = 0;
 };
 
 typedef Common::Array<InventoryPoolItem> InventoryPoolItems;
+
+/** InvState of CInventoryItem::SetState (108CC0) and CInventory::SetItemsState (109302) */
+enum InvState {
+	kInvStateNormal = 0,
+	kInvStateSelected = 1 // the selected picture is drawn
+};
 
 class InventoryData : public CObject {
  protected:
@@ -63,6 +71,8 @@ class InventoryData : public CObject {
 	InventoryData() { _sceneId = 0; }
 
 	bool load(MfcArchive &file) override;
+	/** the 2005 build reads the scene of the inventory from the XML */
+	void setSceneId(int16 sceneId) { _sceneId = sceneId; }
 
 	int getInventoryPoolItemIndexById(int itemId);
 	uint getItemsPoolCount() { return _itemsPool.size(); }
@@ -72,6 +82,8 @@ class InventoryData : public CObject {
 struct InventoryEntry {
 	int16 itemId;
 	int16 count;
+	/** popovich +4: a dword that the scene code keeps with the item */
+	int extra = 0;
 
 	InventoryEntry() { itemId = count = 0; }
 	InventoryEntry(int id, int cnt) : itemId(id), count(cnt) {}
@@ -83,6 +95,8 @@ struct InventoryIcon {
 	PictureObject *pictureObjectNormal;
 	PictureObject *pictureObjectHover;
 	PictureObject *pictureObjectSelected;
+	/** popovich +16: the fourth picture of the pool item */
+	PictureObject *pictureObjectExtra;
 	int x1;
 	int y1;
 	int x2;
@@ -144,6 +158,20 @@ class Inventory2 : public InventoryData {
 	void render();
 
 	void removeAllItems();
+
+	// The 2005 build (popovich/inventory.cpp)
+	/** Inventory_getItemAt (441800): null for a negative index */
+	InventoryEntry *getItemAt(int idx);
+	/** Inventory_setItemExtra (442680), getItemExtra (4426B0) */
+	bool setItemExtra(int itemId, int extra);
+	int getItemExtra(int itemId);
+	/** Inventory_setItemCursorPicture (441690): the picture must be in the scene of the inventory */
+	bool setItemCursorPicture(int itemId, int pictureId);
+	/** Inventory_onMouseMove (4423A0): the panel slides by the mouse, the id of the icon under it */
+	int onMouseMove(const Common::Point &point);
+	/** Inventory_recalcItemPos (441A90) and Inventory_render (441E90) */
+	void recalcItemPos2005();
+	void render2005();
 };
 
 /** CInventoryItem: an item of the inventory bar (egg, coin, ...); pictures are in scene SC_INV */
@@ -155,10 +183,16 @@ public:
 	/** CInventoryItem::Init: colors and fonts come from the INVENTORY node (CInventory::Init) */
 	void init(const XmlNode &node, const BitmapFont *counterFont, const XmlColor &counterColor, const BitmapFont *textFont, const XmlColor &textColor,
 			float scaleSpeed, float maxScale, float minScale, bool autoCombine, const XmlVector2 &cursorOfs, PictureObject *itemPicture);
+	/** CInventoryItem::GetXmlData (108130) */
+	void getXmlData(Common::String &text) const;
 	/** CInventoryItem::SetXmlData: "counter" and "presentDelay" */
 	void setXmlData(const XmlNode &node);
 	/** CInventoryItem::CleanXml (1080B2): no counter */
 	void cleanXml() { _counter = 0; }
+	/** CInventoryItem::Load (1080B8) and Unload (1080D8): the pictures */
+	using CObject::load;
+	uint load();
+	uint unload();
 	/** CInventoryItem::OnUpdate: the queue and the growing of the picture when an item is added */
 	void onUpdate(uint32 elapsed);
 
@@ -173,7 +207,7 @@ public:
 	void onMouseMove(uint32 id, float x, float y);
 	void setCounter(int counter);
 	void addCounter(int delta);
-	void setState(int state) { _state = state; }
+	void setState(InvState state) { _state = state; }
 	void render(float scrollX, float scrollY, bool printCounter);
 	void renderName();
 	uint getNumAssemblies() const { return _isPartOf.size(); }
@@ -203,7 +237,7 @@ public:
 	int _counter = 0; // +80
 	const BitmapFont *_counterFont = nullptr; // +84
 	const BitmapFont *_textFont = nullptr; // +88: the font of the name under the cursor
-	MessageQueue *_queue = nullptr; // +92: "QUEUE" on add (STUB: XML node queues are not read)
+	MessageQueue *_queue = nullptr; // +92: "QUEUE" on add
 	bool _hovered = false; // +96
 	bool _clickable = true; // +97
 	int _scaleState = 0; // +100: 1 growing, 2 shrinking after the item was added
@@ -216,7 +250,7 @@ public:
 	XmlColor _textColor; // +140
 	bool _autoCombine = false; // +156
 	bool _addNext = true; // +157
-	int _state = 0; // +160: 1 draws the selected picture (CInventory::SetItemsState)
+	InvState _state = kInvStateNormal; // +160: InvState
 	int _presentDelay = 0; // +164: grows while the item is in the inventory
 };
 
@@ -228,6 +262,7 @@ public:
 	~Inventory() override;
 
 	/** CInventory::Init (10B408): CScene::Init, then the INVENTORY node: items, sounds, assembly */
+	using GameObject::init;
 	void init();
 	/** CInventory::SetXmlData: the saved state of the items ("counter", "presentDelay") */
 	void setXmlData(const XmlNode &node) override;
@@ -235,10 +270,10 @@ public:
 	void syncGame(Common::Serializer &s);
 	/** CInventory::CleanXml (10BC40): CScene::CleanXml, the counters of the items, no visible items */
 	void cleanXml() override;
-	/** CInventory::SaveXml (CGObject::SaveXml: the object saves itself to GetSavePath) */
-	void saveXml(bool flag) override;
 	/** CInventory::GetSavePath (1081FC): the controller's file, else inventory.sav */
 	Common::String getSavePath(bool temp) override;
+	/** CInventory::GetXmlData (108304) */
+	void getXmlData(Common::String &text) override;
 
 	InventoryItem *getItem(uint pictureId) const;
 	InventoryItem *getItemAtPos(float x, float y) const;
@@ -249,6 +284,9 @@ public:
 	void renderBottom();
 	void renderTop();
 	void renderAssembly();
+	/** CInventory::LoadAdditonal (10BC7C) and UnloadAdditonal (10BCB2): the pictures of the items */
+	uint loadAdditional() override;
+	uint unloadAdditional() override;
 	void onShow() override { Scene::onShow(); }
 	void onHide() override;
 	void onStartQueue();
@@ -272,7 +310,7 @@ public:
 	int getNumVisibleItems() const;
 	int getNumRealItems() const;
 	bool isVisibleItem(InventoryItem *item) const;
-	void setItemsState(int state);
+	void setItemsState(InvState state);
 	void next();
 	void prev();
 	bool setItemVisible(InventoryItem *item, bool flag);

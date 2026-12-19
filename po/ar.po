@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ScummVM 2.8.0git\n"
 "Report-Msgid-Bugs-To: scummvm-devel@lists.scummvm.org\n"
-"POT-Creation-Date: 2026-12-10 01:40+0000\n"
+"POT-Creation-Date: 2026-12-19 07:08+0000\n"
 "PO-Revision-Date: 2026-02-24 22:26+0000\n"
 "Last-Translator: Mohamed Shaaban <mohmedbashamedo@hotmail.com>\n"
 "Language-Team: Arabic <https://translations.scummvm.org/projects/scummvm/"
@@ -92,7 +92,7 @@ msgstr "إغلاق"
 #: gui/browser.cpp:64 gui/launcher.cpp:277 gui/launcher.cpp:959
 #: backends/platform/sdl/macosx/appmenu_osx.mm:319
 #: engines/access/metaengine.cpp:387 engines/bladerunner/metaengine.cpp:321
-#: engines/ngi/metaengine.cpp:210 engines/supernova/metaengine.cpp:238
+#: engines/ngi/metaengine.cpp:222 engines/supernova/metaengine.cpp:238
 #: engines/tucker/metaengine.cpp:215 engines/zvision/metaengine.cpp:246
 msgid "Help"
 msgstr "المساعدة"
@@ -1115,7 +1115,7 @@ msgid "GUI"
 msgstr "الواجهة"
 
 #. I18N: Action in In Cold Blood
-#: gui/gui-manager.cpp:174 engines/harold/metaengine.cpp:70
+#: gui/gui-manager.cpp:174 engines/harold/metaengine.cpp:82
 #: engines/hpl1/metaengine.cpp:91 engines/icb/icb.cpp:95
 #: engines/icb/icb.cpp:173 engines/lab/metaengine.cpp:160
 #: engines/macs2/metaengine.cpp:46 engines/mohawk/myst.cpp:572
@@ -1132,12 +1132,13 @@ msgstr "التفاعل"
 #: engines/dragons/metaengine.cpp:158 engines/fool/metaengine.cpp:159
 #: engines/freescape/movement.cpp:36 engines/got/metaengine.cpp:70
 #: engines/griffon/metaengine.cpp:121 engines/grim/grim.cpp:504
-#: engines/grim/grim.cpp:586 engines/icb/icb.cpp:68 engines/icb/icb.cpp:152
+#: engines/grim/grim.cpp:586 engines/harold/metaengine.cpp:136
+#: engines/icb/icb.cpp:68 engines/icb/icb.cpp:152
 #: engines/igor/metaengine.cpp:122 engines/scumm/metaengine.cpp:1249
 #: engines/scumm/insane/mortimer/mortimer.cpp:94
 #: engines/supernova/metaengine.cpp:273 engines/twine/metaengine.cpp:430
 #: engines/twine/metaengine.cpp:497 engines/twp/metaengine.cpp:153
-#: engines/ultima/ultima0/metaengine.cpp:45
+#: engines/ultima/ultima0/metaengine.cpp:49
 #: engines/ultima/ultima1/metaengine.cpp:49
 #: engines/ultima/ultima1/metaengine.cpp:84
 #: engines/ultima/ultima2/metaengine.cpp:49
@@ -1160,12 +1161,13 @@ msgstr "أعلى"
 #: engines/dragons/metaengine.cpp:164 engines/fool/metaengine.cpp:165
 #: engines/freescape/movement.cpp:45 engines/got/metaengine.cpp:71
 #: engines/griffon/metaengine.cpp:127 engines/grim/grim.cpp:509
-#: engines/grim/grim.cpp:591 engines/icb/icb.cpp:73 engines/icb/icb.cpp:157
+#: engines/grim/grim.cpp:591 engines/harold/metaengine.cpp:137
+#: engines/icb/icb.cpp:73 engines/icb/icb.cpp:157
 #: engines/igor/metaengine.cpp:123 engines/scumm/metaengine.cpp:1216
 #: engines/scumm/insane/mortimer/mortimer.cpp:94
 #: engines/supernova/metaengine.cpp:279 engines/twine/metaengine.cpp:437
 #: engines/twine/metaengine.cpp:505 engines/twp/metaengine.cpp:154
-#: engines/ultima/ultima0/metaengine.cpp:46
+#: engines/ultima/ultima0/metaengine.cpp:50
 #: engines/ultima/ultima1/metaengine.cpp:50
 #: engines/ultima/ultima1/metaengine.cpp:85
 #: engines/ultima/ultima2/metaengine.cpp:50
@@ -1188,7 +1190,8 @@ msgstr "اسفل"
 #: engines/dragons/metaengine.cpp:170 engines/fool/metaengine.cpp:171
 #: engines/glk/dialogs.cpp:371 engines/got/metaengine.cpp:72
 #: engines/griffon/metaengine.cpp:133 engines/grim/grim.cpp:514
-#: engines/grim/grim.cpp:596 engines/icb/icb.cpp:78 engines/icb/icb.cpp:162
+#: engines/grim/grim.cpp:596 engines/harold/metaengine.cpp:138
+#: engines/icb/icb.cpp:78 engines/icb/icb.cpp:162
 #: engines/igor/metaengine.cpp:124 engines/scumm/metaengine.cpp:1229
 #: engines/scumm/insane/mortimer/mortimer.cpp:94
 #: engines/twine/metaengine.cpp:452 engines/twine/metaengine.cpp:520
@@ -1215,7 +1218,8 @@ msgstr "يسار"
 #: engines/dragons/metaengine.cpp:176 engines/fool/metaengine.cpp:177
 #: engines/glk/dialogs.cpp:373 engines/got/metaengine.cpp:73
 #: engines/griffon/metaengine.cpp:139 engines/grim/grim.cpp:519
-#: engines/grim/grim.cpp:601 engines/icb/icb.cpp:83 engines/icb/icb.cpp:167
+#: engines/grim/grim.cpp:601 engines/harold/metaengine.cpp:139
+#: engines/icb/icb.cpp:83 engines/icb/icb.cpp:167
 #: engines/igor/metaengine.cpp:125 engines/scumm/metaengine.cpp:1236
 #: engines/scumm/insane/mortimer/mortimer.cpp:94
 #: engines/twine/metaengine.cpp:444 engines/twine/metaengine.cpp:513
@@ -2747,7 +2751,7 @@ msgstr ""
 
 #: gui/options.cpp:2977 engines/engine.cpp:677
 #: engines/access/metaengine.cpp:325 engines/drascula/metaengine.cpp:255
-#: engines/harold/metaengine.cpp:89 engines/queen/metaengine.cpp:269
+#: engines/harold/metaengine.cpp:106 engines/queen/metaengine.cpp:269
 #: engines/sherlock/metaengine.cpp:410 engines/ultima/nuvie/metaengine.cpp:71
 msgid "Move"
 msgstr "تحرك"
@@ -3641,9 +3645,9 @@ msgstr ""
 #: engines/sludge/keymapper_tables.h:358 engines/sludge/keymapper_tables.h:419
 #: engines/sludge/keymapper_tables.h:432 engines/sludge/keymapper_tables.h:544
 #: engines/supernova/metaengine.cpp:267 engines/tinsel/metaengine.cpp:335
-#: engines/titanic/metaengine.cpp:302 engines/ultima/ultima0/metaengine.cpp:48
-#: engines/ultima/ultima0/metaengine.cpp:71
-#: engines/ultima/ultima0/metaengine.cpp:85
+#: engines/titanic/metaengine.cpp:302 engines/ultima/ultima0/metaengine.cpp:52
+#: engines/ultima/ultima0/metaengine.cpp:75
+#: engines/ultima/ultima0/metaengine.cpp:89
 #: engines/ultima/ultima1/metaengine.cpp:69
 #: engines/ultima/ultima1/metaengine.cpp:100
 #: engines/ultima/ultima2/metaengine.cpp:69
@@ -4030,7 +4034,7 @@ msgstr "خطأ: تعذر نسخ لعبة الحفظ إلى فتحة جديدة"
 
 #: engines/engine.cpp:715 engines/savestate.cpp:103
 #: backends/platform/ios7/ios7_osys_main.cpp:269 engines/mm/xeen/saves.cpp:293
-#: engines/sky/metaengine.cpp:218
+#: engines/sky/metaengine.cpp:222
 msgid "Autosave"
 msgstr "الحفظ التلقائي"
 
@@ -4189,7 +4193,7 @@ msgstr "خريطة مفاتيح اللعبة الافتراضية"
 #: engines/tinsel/metaengine.cpp:246 engines/toon/metaengine.cpp:86
 #: engines/touche/metaengine.cpp:123 engines/trecision/metaengine.cpp:125
 #: engines/tsage/metaengine.cpp:178 engines/tucker/metaengine.cpp:172
-#: engines/ultima/ultima0/metaengine.cpp:180
+#: engines/ultima/ultima0/metaengine.cpp:186
 #: engines/ultima/ultima1/metaengine.cpp:188
 #: engines/ultima/ultima2/metaengine.cpp:151
 #: engines/ultima/ultima3/metaengine.cpp:151
@@ -4231,7 +4235,7 @@ msgstr "النقر الأوسط"
 #: engines/sword1/metaengine.cpp:277 engines/tinsel/metaengine.cpp:252
 #: engines/toon/metaengine.cpp:92 engines/touche/metaengine.cpp:129
 #: engines/trecision/metaengine.cpp:131 engines/tsage/metaengine.cpp:184
-#: engines/tucker/metaengine.cpp:178 engines/ultima/ultima0/metaengine.cpp:186
+#: engines/tucker/metaengine.cpp:178 engines/ultima/ultima0/metaengine.cpp:192
 #: engines/ultima/ultima1/metaengine.cpp:194
 #: engines/ultima/ultima2/metaengine.cpp:157
 #: engines/ultima/ultima3/metaengine.cpp:157
@@ -4253,8 +4257,8 @@ msgstr "انقر على اليمين"
 #: engines/hypno/metaengine.cpp:456 engines/icb/icb.cpp:137
 #: engines/icb/icb.cpp:203 engines/igor/metaengine.cpp:119
 #: engines/mohawk/myst.cpp:595 engines/mohawk/riven.cpp:876
-#: engines/ngi/metaengine.cpp:184 engines/scumm/insane/mortimer/mortimer.cpp:75
-#: engines/sky/metaengine.cpp:126 engines/sludge/keymapper_tables.h:55
+#: engines/ngi/metaengine.cpp:196 engines/scumm/insane/mortimer/mortimer.cpp:75
+#: engines/sky/metaengine.cpp:130 engines/sludge/keymapper_tables.h:55
 #: engines/sludge/keymapper_tables.h:128 engines/sludge/keymapper_tables.h:190
 #: engines/sludge/keymapper_tables.h:246 engines/sludge/keymapper_tables.h:265
 #: engines/sludge/keymapper_tables.h:462 engines/sludge/keymapper_tables.h:493
@@ -4265,8 +4269,8 @@ msgid "Pause"
 msgstr "يوقف"
 
 #: engines/metaengine.cpp:120 engines/harvester/metaengine.cpp:93
-#: engines/hollywood/runaway/engine.cpp:909 engines/igor/metaengine.cpp:98
-#: engines/parallaction/metaengine.cpp:165
+#: engines/hollywood/runaway/runaway1/engine.cpp:787
+#: engines/igor/metaengine.cpp:98 engines/parallaction/metaengine.cpp:165
 #: engines/scumm/insane/mortimer/mortimer.cpp:79
 #: engines/ultima/ultima8/metaengine.cpp:47
 msgid "Game menu"
@@ -4291,8 +4295,8 @@ msgstr "قائمة اللعبة"
 msgid "Skip"
 msgstr "يتخطى"
 
-#: engines/metaengine.cpp:134 engines/hollywood/runaway/engine.cpp:931
-#: engines/sky/metaengine.cpp:121 engines/supernova/metaengine.cpp:315
+#: engines/metaengine.cpp:134 engines/hollywood/runaway/runaway1/engine.cpp:809
+#: engines/sky/metaengine.cpp:125 engines/supernova/metaengine.cpp:315
 msgid "Skip line"
 msgstr "تخطي الخط"
 
@@ -4306,15 +4310,15 @@ msgstr "حوار الإدخال التنبئي"
 #: engines/metaengine.cpp:146 engines/bladerunner/metaengine.cpp:273
 #: engines/griffon/metaengine.cpp:115 engines/grim/grim.cpp:562
 #: engines/grim/grim.cpp:662 engines/igor/metaengine.cpp:117
-#: engines/sky/metaengine.cpp:101 engines/wintermute/keymapper_tables.h:57
+#: engines/sky/metaengine.cpp:105 engines/wintermute/keymapper_tables.h:57
 msgid "Confirm"
 msgstr "تأكد"
 
-#: engines/metaengine.cpp:449
+#: engines/metaengine.cpp:453
 msgid "Autosave on"
 msgstr "تم تشغيل الحفظ التلقائي"
 
-#: engines/metaengine.cpp:449
+#: engines/metaengine.cpp:453
 msgid "Autosave off"
 msgstr "إيقاف الحفظ التلقائي"
 
@@ -4562,7 +4566,7 @@ msgid "Display keyboard"
 msgstr "العرض لوحة مفاتيح"
 
 #: backends/events/default/default-events.cpp:373
-#: engines/ngi/metaengine.cpp:197
+#: engines/ngi/metaengine.cpp:209
 msgid "Toggle mute"
 msgstr "تبديل كتم الصوت"
 
@@ -5234,12 +5238,12 @@ msgstr "Y"
 #: backends/platform/sdl/opendingux/opendingux.cpp:57
 #: backends/platform/sdl/ps3/ps3.cpp:50 backends/platform/sdl/psp2/psp2.cpp:52
 #: engines/bagel/metaengine.cpp:64 engines/efh/metaengine.cpp:397
-#: engines/got/metaengine.cpp:76 engines/hypno/metaengine.cpp:449
-#: engines/mm/mm1/metaengine.cpp:50 engines/mm/mm1/metaengine.cpp:72
-#: engines/mm/mm1/metaengine.cpp:129 engines/sherlock/metaengine.cpp:660
-#: engines/sherlock/metaengine.cpp:672 engines/sherlock/metaengine.cpp:1014
-#: engines/supernova/metaengine.cpp:303 engines/titanic/metaengine.cpp:233
-#: engines/ultima/ultima0/metaengine.cpp:47
+#: engines/got/metaengine.cpp:76 engines/harold/metaengine.cpp:140
+#: engines/hypno/metaengine.cpp:449 engines/mm/mm1/metaengine.cpp:50
+#: engines/mm/mm1/metaengine.cpp:72 engines/mm/mm1/metaengine.cpp:129
+#: engines/sherlock/metaengine.cpp:660 engines/sherlock/metaengine.cpp:672
+#: engines/sherlock/metaengine.cpp:1014 engines/supernova/metaengine.cpp:303
+#: engines/titanic/metaengine.cpp:233 engines/ultima/ultima0/metaengine.cpp:51
 msgid "Select"
 msgstr "Select"
 
@@ -6497,7 +6501,7 @@ msgstr ""
 #: engines/igor/metaengine.cpp:80 engines/illusions/metaengine.cpp:89
 #: engines/lab/metaengine.cpp:149 engines/lure/metaengine.cpp:168
 #: engines/made/metaengine.cpp:136 engines/mads/metaengine.cpp:264
-#: engines/neverhood/metaengine.cpp:185 engines/ngi/metaengine.cpp:159
+#: engines/neverhood/metaengine.cpp:185 engines/ngi/metaengine.cpp:167
 #: engines/petka/metaengine.cpp:113 engines/prince/metaengine.cpp:227
 #: engines/private/metaengine.cpp:138 engines/queen/metaengine.cpp:146
 #: engines/sherlock/metaengine.cpp:313 engines/stark/metaengine.cpp:184
@@ -6649,7 +6653,7 @@ msgstr "يحصل"
 #: engines/scumm/help.cpp:201 engines/scumm/help.cpp:216
 #: engines/scumm/help.cpp:227 engines/scumm/help.cpp:253
 #: engines/sherlock/metaengine.cpp:440 engines/sherlock/metaengine.cpp:561
-#: engines/sky/metaengine.cpp:95 engines/sludge/keymapper_tables.h:336
+#: engines/sky/metaengine.cpp:99 engines/sludge/keymapper_tables.h:336
 #: engines/supernova/metaengine.cpp:356 engines/tot/metaengine.cpp:139
 #: engines/tsage/metaengine.cpp:211 engines/twp/metaengine.cpp:185
 #: engines/ultima/ultima4/metaengine.cpp:74
@@ -6693,7 +6697,8 @@ msgstr "اخلع"
 #: engines/dragons/metaengine.cpp:147 engines/drascula/metaengine.cpp:218
 #: engines/griffon/metaengine.cpp:152 engines/grim/grim.cpp:544
 #: engines/grim/grim.cpp:644 engines/harvester/metaengine.cpp:92
-#: engines/hdb/metaengine.cpp:251 engines/hollywood/runaway/engine.cpp:920
+#: engines/hdb/metaengine.cpp:251
+#: engines/hollywood/runaway/runaway1/engine.cpp:798
 #: engines/hpl1/metaengine.cpp:94 engines/icb/icb.cpp:101
 #: engines/icb/icb.cpp:179 engines/macs2/metaengine.cpp:64
 #: engines/petka/metaengine.cpp:173 engines/phoenixvr/metaengine.cpp:82
@@ -6714,7 +6719,7 @@ msgid "Climb"
 msgstr ""
 
 #: engines/access/metaengine.cpp:381 engines/bbvs/metaengine.cpp:142
-#: engines/freescape/games/castle/castle.cpp:577
+#: engines/freescape/games/castle/castle.cpp:590
 #: engines/petka/metaengine.cpp:137 engines/scumm/help.cpp:225
 #: engines/tsage/metaengine.cpp:201
 msgid "Walk"
@@ -6850,7 +6855,7 @@ msgstr ""
 #: engines/neverhood/dialogs.cpp:47 engines/pelrock/metaengine.cpp:35
 #: engines/phoenixvr/metaengine.cpp:47 engines/sci/detection_options.h:118
 #: engines/sherlock/metaengine.cpp:47 engines/toltecs/metaengine.cpp:44
-#: engines/trecision/metaengine.cpp:41 engines/ultima/metaengine.cpp:69
+#: engines/trecision/metaengine.cpp:41 engines/ultima/metaengine.cpp:74
 #: engines/waynesworld/metaengine.cpp:37 engines/zvision/metaengine.cpp:42
 msgid "Use original save/load screens"
 msgstr "استخدم شاشات الحفظ / التحميل الأصلية"
@@ -6866,7 +6871,7 @@ msgstr "استخدم شاشات الحفظ / التحميل الأصلية"
 #: engines/neverhood/dialogs.cpp:48 engines/pelrock/metaengine.cpp:36
 #: engines/phoenixvr/metaengine.cpp:48 engines/sci/detection_options.h:119
 #: engines/sherlock/metaengine.cpp:48 engines/toltecs/metaengine.cpp:45
-#: engines/trecision/metaengine.cpp:42 engines/ultima/metaengine.cpp:70
+#: engines/trecision/metaengine.cpp:42 engines/ultima/metaengine.cpp:75
 #: engines/waynesworld/metaengine.cpp:38 engines/zvision/metaengine.cpp:43
 msgid "Use the original save/load screens instead of the ScummVM ones"
 msgstr "استخدم شاشات الحفظ / التحميل الأصلية بدلاً من شاشات ScummVM"
@@ -7133,7 +7138,7 @@ msgstr "حجم المؤثرات الصوتية الخاصة"
 
 #. I18N: Speeds up the game to twice its normal speed
 #: engines/agos/metaengine.cpp:204 engines/igor/metaengine.cpp:120
-#: engines/queen/metaengine.cpp:192 engines/sky/metaengine.cpp:131
+#: engines/queen/metaengine.cpp:192 engines/sky/metaengine.cpp:135
 #: engines/teenagent/metaengine.cpp:239 engines/touche/metaengine.cpp:171
 msgid "Toggle fast mode"
 msgstr "تبديل الوضع السريع"
@@ -7153,7 +7158,7 @@ msgstr "اركض للخلف"
 #: engines/kyra/engine/lol.cpp:517 engines/lab/metaengine.cpp:257
 #: engines/mm/mm1/metaengine.cpp:134 engines/mohawk/riven.cpp:901
 #: engines/pegasus/pegasus.cpp:2740 engines/twine/metaengine.cpp:353
-#: engines/ultima/ultima0/metaengine.cpp:80
+#: engines/ultima/ultima0/metaengine.cpp:84
 #: engines/ultima/ultima8/metaengine.cpp:48
 #: engines/wintermute/keymapper_tables.h:198
 #: engines/wintermute/keymapper_tables.h:778
@@ -7168,7 +7173,7 @@ msgstr "انعطف لليسار"
 #: engines/kyra/engine/lol.cpp:518 engines/lab/metaengine.cpp:271
 #: engines/mm/mm1/metaengine.cpp:135 engines/mohawk/riven.cpp:907
 #: engines/pegasus/pegasus.cpp:2747 engines/twine/metaengine.cpp:346
-#: engines/ultima/ultima0/metaengine.cpp:81
+#: engines/ultima/ultima0/metaengine.cpp:85
 #: engines/ultima/ultima8/metaengine.cpp:49
 #: engines/wintermute/keymapper_tables.h:204
 #: engines/wintermute/keymapper_tables.h:783
@@ -7461,7 +7466,7 @@ msgstr ""
 #: engines/alcachofa/metaengine.cpp:98 engines/cine/metaengine.cpp:347
 #: engines/freescape/games/3dck/ui.cpp:34
 #: engines/freescape/games/3dck/zx.cpp:51
-#: engines/freescape/games/castle/castle.cpp:594
+#: engines/freescape/games/castle/castle.cpp:607
 #, fuzzy
 #| msgid "Active"
 msgid "Activate"
@@ -7629,14 +7634,14 @@ msgstr ""
 #: engines/bagel/metaengine.cpp:59 engines/bagel/metaengine.cpp:65
 #: engines/bbvs/metaengine.cpp:111 engines/cruise/metaengine.cpp:223
 #: engines/freescape/movement.cpp:117 engines/got/metaengine.cpp:78
-#: engines/harold/metaengine.cpp:76 engines/hugo/metaengine.cpp:197
-#: engines/igor/metaengine.cpp:116 engines/lure/metaengine.cpp:209
-#: engines/mads/metaengine.cpp:282 engines/mm/mm1/metaengine.cpp:42
-#: engines/mm/mm1/metaengine.cpp:48 engines/mm/mm1/metaengine.cpp:70
-#: engines/saga/metaengine.cpp:328 engines/tinsel/metaengine.cpp:258
-#: engines/tsage/metaengine.cpp:190 engines/tucker/metaengine.cpp:221
-#: engines/twine/metaengine.cpp:388 engines/ultima/ultima0/metaengine.cpp:40
-#: engines/vcruise/metaengine.cpp:164 engines/wintermute/keymapper_tables.h:63
+#: engines/hugo/metaengine.cpp:197 engines/igor/metaengine.cpp:116
+#: engines/lure/metaengine.cpp:209 engines/mads/metaengine.cpp:282
+#: engines/mm/mm1/metaengine.cpp:42 engines/mm/mm1/metaengine.cpp:48
+#: engines/mm/mm1/metaengine.cpp:70 engines/saga/metaengine.cpp:328
+#: engines/tinsel/metaengine.cpp:258 engines/tsage/metaengine.cpp:190
+#: engines/tucker/metaengine.cpp:221 engines/twine/metaengine.cpp:388
+#: engines/ultima/ultima0/metaengine.cpp:44 engines/vcruise/metaengine.cpp:164
+#: engines/wintermute/keymapper_tables.h:63
 msgid "Escape"
 msgstr "يهرب"
 
@@ -7947,10 +7952,10 @@ msgstr "تبديل مفتاح الخصوصية"
 #: engines/cge/metaengine.cpp:221 engines/cge2/metaengine.cpp:235
 #: engines/dgds/metaengine.cpp:79 engines/dm/metaengine.cpp:120
 #: engines/drascula/metaengine.cpp:285 engines/efh/metaengine.cpp:272
-#: engines/freescape/games/castle/castle.cpp:539
+#: engines/freescape/games/castle/castle.cpp:552
 #: engines/freescape/games/dark/dark.cpp:236
 #: engines/freescape/games/driller/driller.cpp:121
-#: engines/freescape/games/eclipse/eclipse.cpp:337
+#: engines/freescape/games/eclipse/eclipse.cpp:369
 #: engines/hopkins/metaengine.cpp:263 engines/hugo/metaengine.cpp:165
 #: engines/lure/metaengine.cpp:191 engines/made/metaengine.cpp:196
 #: engines/mads/metaengine.cpp:295 engines/mohawk/myst.cpp:583
@@ -7962,7 +7967,8 @@ msgstr "تبديل مفتاح الخصوصية"
 #: engines/stark/metaengine.cpp:208 engines/tetraedge/metaengine.cpp:110
 #: engines/titanic/metaengine.cpp:199 engines/toltecs/metaengine.cpp:234
 #: engines/toon/metaengine.cpp:112 engines/trecision/metaengine.cpp:169
-#: engines/tsage/metaengine.cpp:242 engines/ultima/ultima1/metaengine.cpp:41
+#: engines/tsage/metaengine.cpp:242 engines/ultima/ultima0/metaengine.cpp:40
+#: engines/ultima/ultima1/metaengine.cpp:41
 #: engines/ultima/ultima2/metaengine.cpp:41
 #: engines/ultima/ultima3/metaengine.cpp:41
 #: engines/ultima/ultima8/metaengine.cpp:44 engines/vcruise/metaengine.cpp:175
@@ -7978,10 +7984,10 @@ msgstr "حفظ اللعبة"
 #: engines/cge/metaengine.cpp:227 engines/cge2/metaengine.cpp:241
 #: engines/dgds/metaengine.cpp:78 engines/drascula/metaengine.cpp:260
 #: engines/efh/metaengine.cpp:279 engines/efh/metaengine.cpp:613
-#: engines/freescape/games/castle/castle.cpp:544
+#: engines/freescape/games/castle/castle.cpp:557
 #: engines/freescape/games/dark/dark.cpp:241
 #: engines/freescape/games/driller/driller.cpp:126
-#: engines/freescape/games/eclipse/eclipse.cpp:342
+#: engines/freescape/games/eclipse/eclipse.cpp:374
 #: engines/hopkins/metaengine.cpp:269 engines/made/metaengine.cpp:202
 #: engines/mohawk/myst_stacks/menu.cpp:283
 #: engines/mohawk/riven_stacks/aspit.cpp:349 engines/pegasus/pegasus.cpp:2831
@@ -8034,10 +8040,10 @@ msgstr "قاعدة بيانات الدليل"
 #: engines/bladerunner/metaengine.cpp:375 engines/cruise/metaengine.cpp:229
 #: engines/darkseed/metaengine.cpp:60 engines/dragons/metaengine.cpp:223
 #: engines/efh/metaengine.cpp:373 engines/efh/metaengine.cpp:619
-#: engines/freescape/games/castle/castle.cpp:552
+#: engines/freescape/games/castle/castle.cpp:565
 #: engines/freescape/games/dark/dark.cpp:246
 #: engines/freescape/games/driller/driller.cpp:131
-#: engines/freescape/games/eclipse/eclipse.cpp:347
+#: engines/freescape/games/eclipse/eclipse.cpp:379
 #: engines/mads/metaengine.cpp:351 engines/phoenixvr/metaengine.cpp:89
 #: engines/saga/metaengine.cpp:437 engines/sherlock/metaengine.cpp:359
 #: engines/sherlock/metaengine.cpp:618 engines/sherlock/metaengine.cpp:852
@@ -8184,7 +8190,7 @@ msgstr "ينظر الى"
 #: engines/kyra/engine/eobcommon.cpp:379 engines/kyra/engine/lol.cpp:513
 #: engines/mohawk/riven.cpp:881 engines/titanic/metaengine.cpp:336
 #: engines/titanic/metaengine.cpp:378 engines/twine/metaengine.cpp:332
-#: engines/ultima/ultima0/metaengine.cpp:78
+#: engines/ultima/ultima0/metaengine.cpp:82
 #: engines/ultima/ultima8/metaengine.cpp:50
 #: engines/wintermute/keymapper_tables.h:186
 #: engines/wintermute/keymapper_tables.h:768
@@ -8266,7 +8272,7 @@ msgstr ""
 "التي تبدأ فيها اللعبة.\n"
 
 #: engines/buried/saveload.cpp:179 engines/mtropolis/saveload.cpp:158
-#: engines/nancy/nancy.cpp:1308 engines/tot/saveload.cpp:269
+#: engines/nancy/nancy.cpp:1315 engines/tot/saveload.cpp:269
 #: engines/vcruise/vcruise.cpp:356
 msgid "Saved game was created with a newer version of ScummVM. Unable to load."
 msgstr "تم إنشاء اللعبة المحفوظة بإصدار أحدث من ScummVM. غير قادر على التحميل."
@@ -8597,20 +8603,20 @@ msgid "Strafe right"
 msgstr "مهاجم الأيمن"
 
 #: engines/colony/metaengine.cpp:138 engines/freescape/games/3dck/zx.cpp:49
-#: engines/freescape/games/castle/castle.cpp:562
+#: engines/freescape/games/castle/castle.cpp:575
 #: engines/freescape/games/dark/dark.cpp:262
 #: engines/freescape/games/driller/driller.cpp:145
-#: engines/freescape/games/eclipse/eclipse.cpp:360
+#: engines/freescape/games/eclipse/eclipse.cpp:392
 #, fuzzy
 #| msgid "Strafe Left"
 msgid "Rotate left"
 msgstr "مهاجم اليسار"
 
 #: engines/colony/metaengine.cpp:143 engines/freescape/games/3dck/zx.cpp:50
-#: engines/freescape/games/castle/castle.cpp:567
+#: engines/freescape/games/castle/castle.cpp:580
 #: engines/freescape/games/dark/dark.cpp:267
 #: engines/freescape/games/driller/driller.cpp:150
-#: engines/freescape/games/eclipse/eclipse.cpp:365
+#: engines/freescape/games/eclipse/eclipse.cpp:397
 #, fuzzy
 #| msgid "Strafe Right"
 msgid "Rotate right"
@@ -8623,8 +8629,8 @@ msgid "Look behind"
 msgstr "أنظر للأسفل"
 
 #: engines/colony/metaengine.cpp:163
-#: engines/freescape/games/castle/castle.cpp:589
-#: engines/freescape/games/eclipse/eclipse.cpp:403
+#: engines/freescape/games/castle/castle.cpp:602
+#: engines/freescape/games/eclipse/eclipse.cpp:435
 #, fuzzy
 #| msgid "Move Forward"
 msgid "Face forward"
@@ -8716,7 +8722,7 @@ msgid "Show the original language setup screen every time the game starts"
 msgstr ""
 
 #: engines/comfy/metaengine.cpp:49 engines/hypno/metaengine.cpp:203
-#: engines/lab/metaengine.cpp:209 engines/ngi/metaengine.cpp:217
+#: engines/lab/metaengine.cpp:209 engines/ngi/metaengine.cpp:229
 #: engines/sherlock/metaengine.cpp:872 engines/teenagent/metaengine.cpp:232
 #: engines/toon/metaengine.cpp:98 engines/voyeur/metaengine.cpp:235
 #, fuzzy
@@ -8856,7 +8862,7 @@ msgstr "التفاعل"
 #: engines/crab/input/input.cpp:125 engines/efh/metaengine.cpp:487
 #: engines/efh/metaengine.cpp:512 engines/griffon/metaengine.cpp:145
 #: engines/mm/mm1/metaengine.cpp:97 engines/scumm/metaengine.cpp:1262
-#: engines/ultima/ultima0/metaengine.cpp:82
+#: engines/ultima/ultima0/metaengine.cpp:86
 #: engines/ultima/ultima1/metaengine.cpp:57
 #: engines/ultima/ultima1/metaengine.cpp:88
 #: engines/ultima/ultima2/metaengine.cpp:53
@@ -9198,7 +9204,7 @@ msgstr "استخدم TTS لقراءة الترجمة (إذا كان TTS متاح
 msgid "Skip intro / Exit map or inventory"
 msgstr ""
 
-#: engines/draci/metaengine.cpp:218 engines/ngi/metaengine.cpp:240
+#: engines/draci/metaengine.cpp:218 engines/ngi/metaengine.cpp:252
 #, fuzzy
 #| msgid "Open Holomap"
 msgid "Open map"
@@ -9624,8 +9630,8 @@ msgstr ""
 msgid "Give"
 msgstr "يعطي"
 
-#: engines/efh/metaengine.cpp:447 engines/ultima/ultima0/metaengine.cpp:70
-#: engines/ultima/ultima0/metaengine.cpp:84
+#: engines/efh/metaengine.cpp:447 engines/ultima/ultima0/metaengine.cpp:74
+#: engines/ultima/ultima0/metaengine.cpp:88
 #, fuzzy
 #| msgid "Menu"
 msgid "Info"
@@ -9667,7 +9673,7 @@ msgstr ""
 
 #. I18N: Run is a movement type
 #. I18N: Action in In Cold Blood
-#: engines/efh/metaengine.cpp:530 engines/freescape/games/castle/castle.cpp:572
+#: engines/efh/metaengine.cpp:530 engines/freescape/games/castle/castle.cpp:585
 #: engines/grim/grim.cpp:524 engines/grim/grim.cpp:619
 #: engines/hpl1/metaengine.cpp:82 engines/icb/icb.cpp:131
 #: engines/icb/icb.cpp:197 engines/ultima/ultima8/metaengine.cpp:56
@@ -9981,39 +9987,39 @@ msgstr "انحنى"
 msgid "Restart"
 msgstr "استرجاع لعبة:"
 
-#: engines/freescape/games/castle/castle.cpp:529
+#: engines/freescape/games/castle/castle.cpp:542
 #, fuzzy
 #| msgid "Select shader"
 msgid "Select prince"
 msgstr "حدد تظليل"
 
-#: engines/freescape/games/castle/castle.cpp:534
+#: engines/freescape/games/castle/castle.cpp:547
 #, fuzzy
 #| msgid "Select shader"
 msgid "Select princess"
 msgstr "حدد تظليل"
 
-#: engines/freescape/games/castle/castle.cpp:557
+#: engines/freescape/games/castle/castle.cpp:570
 #, fuzzy
 #| msgid "Special sound effects volume"
 msgid "Toggle music/sound effects"
 msgstr "حجم المؤثرات الصوتية الخاصة"
 
-#: engines/freescape/games/castle/castle.cpp:557
+#: engines/freescape/games/castle/castle.cpp:570
 #: engines/freescape/games/dark/dark.cpp:256
 #: engines/freescape/games/driller/driller.cpp:139
-#: engines/freescape/games/eclipse/eclipse.cpp:355
+#: engines/freescape/games/eclipse/eclipse.cpp:387
 #: engines/hugo/metaengine.cpp:154
 #, fuzzy
 #| msgid "Toggle mute"
 msgid "Toggle sound"
 msgstr "تبديل كتم الصوت"
 
-#: engines/freescape/games/castle/castle.cpp:583
+#: engines/freescape/games/castle/castle.cpp:596
 msgid "Crawl"
 msgstr ""
 
-#: engines/freescape/games/castle/castle.cpp:600
+#: engines/freescape/games/castle/castle.cpp:613
 msgid "Run (hold)"
 msgstr ""
 
@@ -10095,38 +10101,38 @@ msgid "Collect drilling rig"
 msgstr ""
 
 #. I18N: Illustrates the angle at which you turn left or right.
-#: engines/freescape/games/eclipse/eclipse.cpp:371
+#: engines/freescape/games/eclipse/eclipse.cpp:403
 #, fuzzy
 #| msgid "Change Command"
 msgid "Change angle"
 msgstr "تغيير الأمر"
 
 #. I18N: STEP SIZE: Measures the size of one movement in the direction you are facing (1-250 standard distance units (SDUs))
-#: engines/freescape/games/eclipse/eclipse.cpp:377
+#: engines/freescape/games/eclipse/eclipse.cpp:409
 #, fuzzy
 #| msgid "Change font size"
 msgid "Change step size"
 msgstr "تغيير حجم الخط"
 
-#: engines/freescape/games/eclipse/eclipse.cpp:383
+#: engines/freescape/games/eclipse/eclipse.cpp:415
 msgid "Sprint (hold)"
 msgstr ""
 
-#: engines/freescape/games/eclipse/eclipse.cpp:391
+#: engines/freescape/games/eclipse/eclipse.cpp:423
 #, fuzzy
 #| msgid "Toggle mute"
 msgid "Toggle height"
 msgstr "تبديل كتم الصوت"
 
 #. I18N: Action of hero party in Might & Magic 1
-#: engines/freescape/games/eclipse/eclipse.cpp:397
+#: engines/freescape/games/eclipse/eclipse.cpp:429
 #: engines/kyra/engine/lol.cpp:519 engines/mm/mm1/metaengine.cpp:147
 #: engines/ultima/nuvie/metaengine.cpp:195
 #: engines/ultima/nuvie/metaengine.cpp:200
 msgid "Rest"
 msgstr "استراحة"
 
-#: engines/freescape/games/eclipse/eclipse.cpp:408
+#: engines/freescape/games/eclipse/eclipse.cpp:440
 #, fuzzy
 #| msgid "Flashlight"
 msgid "Toggle flashlight"
@@ -11054,59 +11060,77 @@ msgstr ""
 msgid "Original"
 msgstr "<أصلي>"
 
-#: engines/harold/metaengine.cpp:67
+#: engines/harold/metaengine.cpp:79
 msgid "J.B. Harold: Blue Chicago Blues"
 msgstr ""
 
-#: engines/harold/metaengine.cpp:83
+#: engines/harold/metaengine.cpp:87
+#, fuzzy
+#| msgid "Game menu"
+msgid "Back / System menu"
+msgstr "قائمة اللعبة"
+
+#: engines/harold/metaengine.cpp:94
 #, fuzzy
 #| msgid "Skip dialogue"
 msgid "Skip / Advance"
 msgstr "تخطي الحوار"
 
-#: engines/harold/metaengine.cpp:99
+#: engines/harold/metaengine.cpp:100
+#, fuzzy
+#| msgid "Pause game"
+msgid "Pause / Resume"
+msgstr "وقفة اللعبة"
+
+#: engines/harold/metaengine.cpp:116
 #, fuzzy
 #| msgid "Select shader"
 msgid "Choice 1"
 msgstr "حدد تظليل"
 
-#: engines/harold/metaengine.cpp:99
+#: engines/harold/metaengine.cpp:116
 #, fuzzy
 #| msgid "Select shader"
 msgid "Choice 2"
 msgstr "حدد تظليل"
 
-#: engines/harold/metaengine.cpp:99
+#: engines/harold/metaengine.cpp:116
 #, fuzzy
 #| msgid "Select shader"
 msgid "Choice 3"
 msgstr "حدد تظليل"
 
-#: engines/harold/metaengine.cpp:100
+#: engines/harold/metaengine.cpp:117
 #, fuzzy
 #| msgid "Select shader"
 msgid "Choice 4"
 msgstr "حدد تظليل"
 
-#: engines/harold/metaengine.cpp:100
+#: engines/harold/metaengine.cpp:117
 #, fuzzy
 #| msgid "Select shader"
 msgid "Choice 5"
 msgstr "حدد تظليل"
 
-#: engines/harold/metaengine.cpp:100
+#: engines/harold/metaengine.cpp:117
 #, fuzzy
 #| msgid "Select shader"
 msgid "Choice 6"
 msgstr "حدد تظليل"
 
-#: engines/harold/metaengine.cpp:101
+#: engines/harold/metaengine.cpp:118
 msgid "Choice 7"
 msgstr ""
 
-#: engines/harold/metaengine.cpp:101
+#: engines/harold/metaengine.cpp:118
 msgid "Choice 8"
 msgstr ""
+
+#: engines/harold/metaengine.cpp:128
+#, fuzzy
+#| msgid "Behaviour Action"
+msgid "Navigation"
+msgstr "سلوك العمل"
 
 #: engines/harvester/metaengine.cpp:37
 #, fuzzy
@@ -11214,44 +11238,50 @@ msgstr "تمكين جمهور الاستوديو"
 msgid "Pan voices and footsteps according to their positions on screen"
 msgstr ""
 
-#: engines/hollywood/runaway/engine.cpp:877
+#: engines/hollywood/runaway/runaway1/engine.cpp:391
+msgid "Cannot load the Runaway iOS speech cues."
+msgstr ""
+
+#: engines/hollywood/runaway/runaway1/engine.cpp:755
 #, fuzzy
 #| msgid "Look at"
 msgid "Perform action"
 msgstr "ينظر الى"
 
-#: engines/hollywood/runaway/engine.cpp:883
-#: engines/hollywood/runaway/engine.cpp:926
+#: engines/hollywood/runaway/runaway1/engine.cpp:761
+#: engines/hollywood/runaway/runaway1/engine.cpp:804
 #, fuzzy
 #| msgid "Next action"
 msgid "Next action / Cancel"
 msgstr "الحدث التالي"
 
-#: engines/hollywood/runaway/engine.cpp:889 engines/sherlock/metaengine.cpp:578
+#: engines/hollywood/runaway/runaway1/engine.cpp:767
+#: engines/sherlock/metaengine.cpp:578
 #, fuzzy
 #| msgid "Move left"
 msgid "Scroll left"
 msgstr "تحرك يسارا"
 
-#: engines/hollywood/runaway/engine.cpp:894 engines/sherlock/metaengine.cpp:584
+#: engines/hollywood/runaway/runaway1/engine.cpp:772
+#: engines/sherlock/metaengine.cpp:584
 #, fuzzy
 #| msgid "Move right"
 msgid "Scroll right"
 msgstr "تحرك يمينا"
 
-#: engines/hollywood/runaway/engine.cpp:899
+#: engines/hollywood/runaway/runaway1/engine.cpp:777
 #, fuzzy
 #| msgid "Scroll list up"
 msgid "Scroll to the left edge"
 msgstr "قائمة التمرير لأعلى"
 
-#: engines/hollywood/runaway/engine.cpp:904
+#: engines/hollywood/runaway/runaway1/engine.cpp:782
 #, fuzzy
 #| msgid "Move left"
 msgid "Scroll to the right edge"
 msgstr "تحرك يسارا"
 
-#: engines/hollywood/runaway/engine.cpp:915
+#: engines/hollywood/runaway/runaway1/engine.cpp:793
 #, fuzzy
 #| msgid "Skip cutscene"
 msgid "Skip cutscene / Cancel action / Menu"
@@ -11525,6 +11555,7 @@ msgstr "إعادة تحميل آخر حفظ"
 
 #: engines/hugo/metaengine.cpp:172 engines/lure/metaengine.cpp:197
 #: engines/mads/metaengine.cpp:301 engines/tsage/metaengine.cpp:247
+#: engines/ultima/ultima0/metaengine.cpp:41
 #: engines/ultima/ultima1/metaengine.cpp:42
 #: engines/ultima/ultima2/metaengine.cpp:42
 #: engines/ultima/ultima3/metaengine.cpp:42
@@ -11649,7 +11680,7 @@ msgid "Add additional content that is not enabled the original implementation."
 msgstr "أضف محتوى إضافيًا لم يتم تمكين التنفيذ الأصلي."
 
 #: engines/hypno/metaengine.cpp:129 engines/lab/metaengine.cpp:154
-#: engines/ngi/metaengine.cpp:161 engines/voyeur/metaengine.cpp:188
+#: engines/ngi/metaengine.cpp:169 engines/voyeur/metaengine.cpp:188
 #, fuzzy
 #| msgid "Game Options"
 msgid "Intro keymappings"
@@ -12322,7 +12353,7 @@ msgstr ""
 msgid "Exit keymappings"
 msgstr "خيارات اللعبة"
 
-#: engines/lab/metaengine.cpp:155 engines/ngi/metaengine.cpp:160
+#: engines/lab/metaengine.cpp:155 engines/ngi/metaengine.cpp:168
 #: engines/sherlock/metaengine.cpp:339 engines/sherlock/metaengine.cpp:782
 #, fuzzy
 #| msgid "Game Options"
@@ -13671,7 +13702,7 @@ msgstr "خيارات اللعبة"
 msgid "Pause menu keymappings"
 msgstr "خيارات اللعبة"
 
-#: engines/neverhood/metaengine.cpp:192 engines/ngi/metaengine.cpp:171
+#: engines/neverhood/metaengine.cpp:192 engines/ngi/metaengine.cpp:183
 #: engines/prince/metaengine.cpp:231 engines/queen/metaengine.cpp:180
 #: engines/sludge/keymapper_tables.h:86 engines/sludge/keymapper_tables.h:135
 #: engines/sludge/keymapper_tables.h:178 engines/sludge/keymapper_tables.h:214
@@ -13709,70 +13740,70 @@ msgstr ""
 msgid "Confirm the selected save / new save name"
 msgstr "إنشاء لعبة جديدة محفوظة"
 
-#: engines/ngi/fullpipe/mobile/platformservices.cpp:45
+#: engines/ngi/adv/fullpipe/mobile/platformservices.cpp:51
 #, fuzzy
 #| msgid "Game id not supported"
 msgid "Not implemented"
 msgstr "معرّف اللعبة غير مدعوم"
 
-#: engines/ngi/metaengine.cpp:80
+#: engines/ngi/metaengine.cpp:85
 #, fuzzy
 #| msgid "Widescreen mod"
 msgid "Widescreen mode"
 msgstr "تعديل الشاشة العريضة"
 
-#: engines/ngi/metaengine.cpp:81
+#: engines/ngi/metaengine.cpp:86
 msgid ""
 "Show a 16:9 screen with more of the scenery on both sides instead of the 4:3 "
 "game area"
 msgstr ""
 
-#: engines/ngi/metaengine.cpp:162
+#: engines/ngi/metaengine.cpp:170
 #, fuzzy
 #| msgid "Game Options"
 msgid "Credits keymappings"
 msgstr "خيارات اللعبة"
 
 #. I18N: Keymap for various dialogs such as save game dialog.
-#: engines/ngi/metaengine.cpp:164
+#: engines/ngi/metaengine.cpp:172
 #, fuzzy
 #| msgid "Game Options"
 msgid "Dialog keymappings"
 msgstr "خيارات اللعبة"
 
-#: engines/ngi/metaengine.cpp:177
+#: engines/ngi/metaengine.cpp:189
 #, fuzzy
 #| msgid "Select a Theme"
 msgid "Deselect item"
 msgstr "حدد موضوعًا"
 
 #. I18N: Stops all currently playing sounds.
-#: engines/ngi/metaengine.cpp:191
+#: engines/ngi/metaengine.cpp:203
 #, fuzzy
 #| msgid "Prerecorded sounds"
 msgid "Stop sounds"
 msgstr "أصوات مسجلة مسبقًا"
 
-#: engines/ngi/metaengine.cpp:203 engines/teenagent/metaengine.cpp:226
+#: engines/ngi/metaengine.cpp:215 engines/teenagent/metaengine.cpp:226
 #, fuzzy
 #| msgid "Toggle Inventory/IQ Points display"
 msgid "Toggle inventory"
 msgstr "تبديل عرض الجرد / نقاط الذكاء"
 
-#: engines/ngi/metaengine.cpp:225
+#: engines/ngi/metaengine.cpp:237
 #, fuzzy
 #| msgid "Show credits"
 msgid "Skip credits"
 msgstr "إظهار الاعتمادات"
 
 #. I18N: Closes any open dialogs, such as save game dialog.
-#: engines/ngi/metaengine.cpp:232
+#: engines/ngi/metaengine.cpp:244
 #, fuzzy
 #| msgid "Close"
 msgid "Close dialog"
 msgstr "إغلاق"
 
-#: engines/ngi/metaengine.cpp:246
+#: engines/ngi/metaengine.cpp:258
 #, fuzzy
 #| msgid "Close"
 msgid "Close map"
@@ -15734,7 +15765,7 @@ msgid ""
 "unused crash and repair animations"
 msgstr ""
 
-#: engines/scumm/metaengine.cpp:999 engines/ultima/metaengine.cpp:102
+#: engines/scumm/metaengine.cpp:999 engines/ultima/metaengine.cpp:107
 msgid "Enable cheats"
 msgstr "تمكين غش"
 
@@ -16709,33 +16740,33 @@ msgstr "إنتقل إلى مستوى المجلد السابق"
 msgid "The \"sky.cpt\" engine data file has an incorrect size."
 msgstr "حجم ملف بيانات المحرك \"sky.cpt\" غير صحيح."
 
-#: engines/sky/metaengine.cpp:89
+#: engines/sky/metaengine.cpp:93
 msgid "Walk / Look / Talk"
 msgstr "المشي / النظر / الحديث"
 
-#: engines/sky/metaengine.cpp:107
+#: engines/sky/metaengine.cpp:111
 msgid "Skip / Close"
 msgstr "تخطي / إغلاق"
 
-#: engines/sky/metaengine.cpp:115
+#: engines/sky/metaengine.cpp:119
 msgid "Open control panel"
 msgstr "افتح لوحة التحكم"
 
-#: engines/sky/metaengine.cpp:136
+#: engines/sky/metaengine.cpp:140
 #, fuzzy
 #| msgid "Toggle really fast mode"
 msgid "Toggle really fast mode"
 msgstr "تبديل الوضع السريع حقًا"
 
-#: engines/sky/metaengine.cpp:156
+#: engines/sky/metaengine.cpp:160
 msgid "Floppy intro"
 msgstr "مقدمة مرنة"
 
-#: engines/sky/metaengine.cpp:157
+#: engines/sky/metaengine.cpp:161
 msgid "Use the floppy version's intro (CD version only)"
 msgstr "استخدم مقدمة النسخة المرنة (إصدار القرص المضغوط فقط)"
 
-#: engines/sky/metaengine.cpp:237
+#: engines/sky/metaengine.cpp:241
 msgid "WARNING: Deleting the autosave slot is not supported by this engine"
 msgstr "تحذير: لا يدعم هذا المحرك حذف فتحة الحفظ التلقائي"
 
@@ -17005,11 +17036,11 @@ msgstr ""
 "عند تمكين التصفية الخطية ، تصبح رسومات الخلفية أكثر سلاسة في وضع ملء "
 "الشاشة ، على حساب بعض التفاصيل."
 
-#: engines/stark/metaengine.cpp:63 engines/ultima/metaengine.cpp:157
+#: engines/stark/metaengine.cpp:63 engines/ultima/metaengine.cpp:162
 msgid "Enable font anti-aliasing"
 msgstr "تمكين تنعيم الخط"
 
-#: engines/stark/metaengine.cpp:64 engines/ultima/metaengine.cpp:158
+#: engines/stark/metaengine.cpp:64 engines/ultima/metaengine.cpp:163
 msgid "When font anti-aliasing is enabled, the text is smoother."
 msgstr "عند تمكين صقل الخط ، يصبح النص أكثر تجانسًا."
 
@@ -17354,7 +17385,8 @@ msgstr ""
 msgid "Additional options:"
 msgstr ""
 
-#: engines/sword1/metaengine.cpp:301 engines/ultima/ultima1/metaengine.cpp:44
+#: engines/sword1/metaengine.cpp:301 engines/ultima/ultima0/metaengine.cpp:43
+#: engines/ultima/ultima1/metaengine.cpp:44
 #: engines/ultima/ultima2/metaengine.cpp:44
 #: engines/ultima/ultima3/metaengine.cpp:44
 #, fuzzy
@@ -17916,11 +17948,11 @@ msgstr "استخدم إصدار الولايات المتحدة الأمريكي
 msgid "Enable the USA specific version flags"
 msgstr "قم بتمكين أعلام الإصدار المحدد للولايات المتحدة الأمريكية"
 
-#: engines/twine/metaengine.cpp:132 engines/ultima/metaengine.cpp:113
+#: engines/twine/metaengine.cpp:132 engines/ultima/metaengine.cpp:118
 msgid "Enable high resolution"
 msgstr "تفعيل الدقة العالية"
 
-#: engines/twine/metaengine.cpp:133 engines/ultima/metaengine.cpp:114
+#: engines/twine/metaengine.cpp:133 engines/ultima/metaengine.cpp:119
 msgid "Enable a higher resolution for the game"
 msgstr "قم بتمكين دقة أعلى للعبة"
 
@@ -18227,168 +18259,178 @@ msgid ""
 "your system"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:80
+#: engines/ultima/metaengine.cpp:85
 msgid "Enable frame skipping"
 msgstr "تفعيل تخطي الإطارات"
 
-#: engines/ultima/metaengine.cpp:81
+#: engines/ultima/metaengine.cpp:86
 msgid "Allow the game to skip animation frames when running too slow."
 msgstr "اسمح للعبة بتخطي إطارات الرسوم المتحركة عند تشغيلها ببطء شديد."
 
-#: engines/ultima/metaengine.cpp:91
+#: engines/ultima/metaengine.cpp:96
 msgid "Enable frame limiting"
 msgstr "تمكين تحديد الإطار"
 
-#: engines/ultima/metaengine.cpp:92
+#: engines/ultima/metaengine.cpp:97
 msgid "Limits the speed of the game to prevent running too fast."
 msgstr "يحد من سرعة اللعبة لمنع الجري بسرعة كبيرة."
 
-#: engines/ultima/metaengine.cpp:103
+#: engines/ultima/metaengine.cpp:108
 msgid "Allow cheats by commands and a menu when player is clicked."
 msgstr "السماح بالغش عن طريق الأوامر والقائمة عند النقر فوق المشغل."
 
-#: engines/ultima/metaengine.cpp:124
+#: engines/ultima/metaengine.cpp:129
 msgid "Play foot step sounds"
 msgstr "تشغيل أصوات خطوات القدم"
 
-#: engines/ultima/metaengine.cpp:125
+#: engines/ultima/metaengine.cpp:130
 msgid "Plays sound when the player moves."
 msgstr "يصدر صوتًا عندما يتحرك اللاعب."
 
-#: engines/ultima/metaengine.cpp:135
+#: engines/ultima/metaengine.cpp:140
 msgid "Enable jump to mouse position"
 msgstr "تمكين الانتقال إلى موضع الماوس"
 
-#: engines/ultima/metaengine.cpp:136
+#: engines/ultima/metaengine.cpp:141
 msgid ""
 "Jumping while not moving targets the mouse cursor rather than direction only."
 msgstr "يستهدف القفز أثناء عدم الحركة مؤشر الماوس بدلاً من الاتجاه فقط."
 
-#: engines/ultima/metaengine.cpp:146
+#: engines/ultima/metaengine.cpp:151
 msgid "Enable font replacement"
 msgstr "تفعيل استبدال الخط"
 
-#: engines/ultima/metaengine.cpp:147
+#: engines/ultima/metaengine.cpp:152
 msgid "Replaces game fonts with rendered fonts"
 msgstr "يستبدل خطوط اللعبة بالخطوط المقدمة"
 
 #. I18N: Silencer is the player-character in Crusader games, known as the Avatar in Ultima series.
-#: engines/ultima/metaengine.cpp:169
+#: engines/ultima/metaengine.cpp:174
 msgid "Camera moves with Silencer"
 msgstr "الكاميرا تتحرك مع كاتم الصوت"
 
-#: engines/ultima/metaengine.cpp:170
+#: engines/ultima/metaengine.cpp:175
 msgid ""
 "Camera tracks the player movement rather than snapping to defined positions."
 msgstr "تتعقب الكاميرا حركة المشغل بدلاً من الانجذاب إلى مواضع محددة."
 
-#: engines/ultima/metaengine.cpp:180
+#: engines/ultima/metaengine.cpp:185
 msgid "Choose the attribute to boost"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:181
+#: engines/ultima/metaengine.cpp:186
 msgid ""
 "Lets you choose which attribute is raised by the \"ALAKAZAM!\" gift from the "
 "Offer command, as the Ultima II Upgrade does, instead of it being random"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:191
+#: engines/ultima/metaengine.cpp:196
 msgid "Mixed case, colored text"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:192
+#: engines/ultima/metaengine.cpp:197
 msgid ""
 "Shows text in mixed case, and in color with the EGA graphics, as the Ultima "
 "II Upgrade does, instead of in capitals"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:202
+#: engines/ultima/metaengine.cpp:207
 #, fuzzy
 #| msgid "Increase the scale factor"
 msgid "Increase monster generation"
 msgstr "زيادة معامل القياس"
 
-#: engines/ultima/metaengine.cpp:203
+#: engines/ultima/metaengine.cpp:208
 msgid ""
 "Doubles the rate monsters and ships appear in the world, and increases it in "
 "dungeons, as in the Ultima III Upgrade"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:213
+#: engines/ultima/metaengine.cpp:218
 #, fuzzy
 #| msgid "Show memory consumption"
 msgid "Halve food consumption"
 msgstr "إظهار استهلاك الذاكرة"
 
-#: engines/ultima/metaengine.cpp:214
+#: engines/ultima/metaengine.cpp:219
 msgid ""
 "Food is eaten at half the original rate. The Ultima III Upgrade does this"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:224
+#: engines/ultima/metaengine.cpp:229
 #, fuzzy
 #| msgid "Speech Options"
 msgid "Show moon phase icons"
 msgstr "خيارات الكلام"
 
-#: engines/ultima/metaengine.cpp:225
+#: engines/ultima/metaengine.cpp:230
 msgid ""
 "Shows the phases of the moons as pictures rather than numbers, as in the "
 "Ultima III Upgrade"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:235
+#: engines/ultima/metaengine.cpp:240
+#, fuzzy
+#| msgid "Play simplified music"
+msgid "Play Upgrade music"
+msgstr "قم بتشغيل موسيقى مبسطة"
+
+#: engines/ultima/metaengine.cpp:241
+msgid "Plays the music that the Ultima V Upgrade adds to the game"
+msgstr ""
+
+#: engines/ultima/metaengine.cpp:251
 #, fuzzy
 #| msgid "Play simplified music"
 msgid "Play MIDI music"
 msgstr "قم بتشغيل موسيقى مبسطة"
 
-#: engines/ultima/metaengine.cpp:236
+#: engines/ultima/metaengine.cpp:252
 msgid "Plays the music that the Ultima III Upgrade adds to the game"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:246
+#: engines/ultima/metaengine.cpp:262
 #, fuzzy
 #| msgid "Special sound effects volume"
 msgid "Use Upgrade sound effects"
 msgstr "حجم المؤثرات الصوتية الخاصة"
 
-#: engines/ultima/metaengine.cpp:247
+#: engines/ultima/metaengine.cpp:263
 msgid ""
 "Plays the sound effects with the timing of the Ultima III Upgrade, which "
 "doesn't depend on the speed of the computer"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:257 engines/ultima/metaengine.cpp:268
-#: engines/ultima/metaengine.cpp:279
+#: engines/ultima/metaengine.cpp:273 engines/ultima/metaengine.cpp:284
+#: engines/ultima/metaengine.cpp:295
 msgid "Use textured dungeon walls"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:258
+#: engines/ultima/metaengine.cpp:274
 msgid ""
 "Draws the view in dungeons using pictures of stone walls, doors, ladders and "
 "chests rather than lines. Only used with VGA graphics"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:269
+#: engines/ultima/metaengine.cpp:285
 msgid ""
 "Draws the view in dungeons using pictures of stone walls, doors, ladders, "
 "chests, coffins and monsters rather than lines. Only used with the EGA "
 "graphics"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:280
+#: engines/ultima/metaengine.cpp:296
 msgid ""
 "Draws the view in dungeons using pictures of stone walls, doors, ladders, "
 "chests and monsters rather than lines. Only used with the EGA graphics, "
 "other than Commodore 64"
 msgstr ""
 
-#: engines/ultima/metaengine.cpp:290
+#: engines/ultima/metaengine.cpp:306
 msgid "Always enable Christmas easter-egg"
 msgstr "قم دائمًا بتمكين عيد الفصح عيد الميلاد"
 
-#: engines/ultima/metaengine.cpp:291
+#: engines/ultima/metaengine.cpp:307
 msgid "Enable the Christmas music at any time of year."
 msgstr "قم بتمكين موسيقى عيد الميلاد في أي وقت من السنة."
 
@@ -18402,110 +18444,119 @@ msgstr ""
 msgid "Which of the game's renderers to use."
 msgstr ""
 
-#: engines/ultima/ultima0/metaengine.cpp:49
+#: engines/ultima/ultima0/metaengine.cpp:42
+#: engines/ultima/ultima1/metaengine.cpp:43
+#: engines/ultima/ultima2/metaengine.cpp:43
+#: engines/ultima/ultima3/metaengine.cpp:43
+#, fuzzy
+#| msgid "Quit Game"
+msgid "Exit game"
+msgstr "قم بإنهاء اللعبة"
+
+#: engines/ultima/ultima0/metaengine.cpp:53
 msgid "Swing"
 msgstr ""
 
-#: engines/ultima/ultima0/metaengine.cpp:50
+#: engines/ultima/ultima0/metaengine.cpp:54
 msgid "Throw"
 msgstr ""
 
-#: engines/ultima/ultima0/metaengine.cpp:51
+#: engines/ultima/ultima0/metaengine.cpp:55
 msgid "Food"
 msgstr ""
 
-#: engines/ultima/ultima0/metaengine.cpp:52
+#: engines/ultima/ultima0/metaengine.cpp:56
 msgid "Rapier"
 msgstr ""
 
-#: engines/ultima/ultima0/metaengine.cpp:53
+#: engines/ultima/ultima0/metaengine.cpp:57
 msgid "Axe"
 msgstr ""
 
-#: engines/ultima/ultima0/metaengine.cpp:54
+#: engines/ultima/ultima0/metaengine.cpp:58
 msgid "Shield"
 msgstr ""
 
-#: engines/ultima/ultima0/metaengine.cpp:55
+#: engines/ultima/ultima0/metaengine.cpp:59
 msgid "Bow & arrow"
 msgstr ""
 
-#: engines/ultima/ultima0/metaengine.cpp:56
+#: engines/ultima/ultima0/metaengine.cpp:60
 msgid "Magic amulet"
 msgstr ""
 
-#: engines/ultima/ultima0/metaengine.cpp:57
+#: engines/ultima/ultima0/metaengine.cpp:61
 #, fuzzy
 #| msgid "Select Group by"
 msgid "Amulet option 1"
 msgstr "حدد التجميع حسب"
 
-#: engines/ultima/ultima0/metaengine.cpp:58
+#: engines/ultima/ultima0/metaengine.cpp:62
 #, fuzzy
 #| msgid "Select Group by"
 msgid "Amulet option 2"
 msgstr "حدد التجميع حسب"
 
-#: engines/ultima/ultima0/metaengine.cpp:59
+#: engines/ultima/ultima0/metaengine.cpp:63
 #, fuzzy
 #| msgid "Select Group by"
 msgid "Amulet option 3"
 msgstr "حدد التجميع حسب"
 
-#: engines/ultima/ultima0/metaengine.cpp:60
+#: engines/ultima/ultima0/metaengine.cpp:64
 #, fuzzy
 #| msgid "Select Group by"
 msgid "Amulet option 4"
 msgstr "حدد التجميع حسب"
 
-#: engines/ultima/ultima0/metaengine.cpp:65
+#: engines/ultima/ultima0/metaengine.cpp:69
 msgid "North"
 msgstr ""
 
-#: engines/ultima/ultima0/metaengine.cpp:66
+#: engines/ultima/ultima0/metaengine.cpp:70
 msgid "South"
 msgstr ""
 
-#: engines/ultima/ultima0/metaengine.cpp:67
+#: engines/ultima/ultima0/metaengine.cpp:71
 msgid "West"
 msgstr ""
 
-#: engines/ultima/ultima0/metaengine.cpp:68
+#: engines/ultima/ultima0/metaengine.cpp:72
 msgid "East"
 msgstr ""
 
-#: engines/ultima/ultima0/metaengine.cpp:69
-#: engines/ultima/ultima0/metaengine.cpp:83
+#: engines/ultima/ultima0/metaengine.cpp:73
+#: engines/ultima/ultima0/metaengine.cpp:87
 #, fuzzy
 #| msgid "Enter Text"
 msgid "Enter / Exit"
 msgstr "أدخل النص"
 
-#: engines/ultima/ultima0/metaengine.cpp:72
-#: engines/ultima/ultima0/metaengine.cpp:86
+#: engines/ultima/ultima0/metaengine.cpp:76
+#: engines/ultima/ultima0/metaengine.cpp:90
 #, fuzzy
 #| msgid "Password:"
 msgid "Pass / Wait"
 msgstr "كلمة المرور:"
 
-#: engines/ultima/ultima0/metaengine.cpp:73
-#: engines/ultima/ultima0/metaengine.cpp:87
+#: engines/ultima/ultima0/metaengine.cpp:77
+#: engines/ultima/ultima0/metaengine.cpp:91
 #, fuzzy
 #| msgid "Minimize"
 msgid "Minimap"
 msgstr "تصغير"
 
-#: engines/ultima/ultima0/metaengine.cpp:79
+#: engines/ultima/ultima0/metaengine.cpp:83
 #, fuzzy
 #| msgid "Turn on"
 msgid "Turn around"
 msgstr "شغله"
 
-#: engines/ultima/ultima0/metaengine.cpp:98
-#: engines/ultima/ultima0/metaengine.cpp:106
-#: engines/ultima/ultima0/metaengine.cpp:111
-#: engines/ultima/ultima0/metaengine.cpp:117
-#: engines/ultima/ultima0/metaengine.cpp:123
+#: engines/ultima/ultima0/metaengine.cpp:102
+#: engines/ultima/ultima0/metaengine.cpp:110
+#: engines/ultima/ultima0/metaengine.cpp:115
+#: engines/ultima/ultima0/metaengine.cpp:121
+#: engines/ultima/ultima0/metaengine.cpp:127
 #: engines/ultima/ultima1/metaengine.cpp:119
 #: engines/ultima/ultima1/metaengine.cpp:125
 #: engines/ultima/ultima1/metaengine.cpp:130
@@ -18521,20 +18572,20 @@ msgstr "شغله"
 msgid "Basic keys"
 msgstr "خيارات اللعبة"
 
-#: engines/ultima/ultima0/metaengine.cpp:99
-#: engines/ultima/ultima0/metaengine.cpp:112
+#: engines/ultima/ultima0/metaengine.cpp:103
+#: engines/ultima/ultima0/metaengine.cpp:116
 #, fuzzy
 #| msgid "Game Options"
 msgid "Menu keys"
 msgstr "خيارات اللعبة"
 
-#: engines/ultima/ultima0/metaengine.cpp:100
-#: engines/ultima/ultima0/metaengine.cpp:118
+#: engines/ultima/ultima0/metaengine.cpp:104
+#: engines/ultima/ultima0/metaengine.cpp:122
 msgid "Overworld keys"
 msgstr ""
 
-#: engines/ultima/ultima0/metaengine.cpp:101
-#: engines/ultima/ultima0/metaengine.cpp:124
+#: engines/ultima/ultima0/metaengine.cpp:105
+#: engines/ultima/ultima0/metaengine.cpp:128
 msgid "Dungeon keys"
 msgstr ""
 
@@ -18549,14 +18600,6 @@ msgstr "PC-9801 (16 Colors)"
 #| msgid "PC-9801 (16 Colors)"
 msgid "EGA / Tandy (16 colors)"
 msgstr "PC-9801 (16 Colors)"
-
-#: engines/ultima/ultima1/metaengine.cpp:43
-#: engines/ultima/ultima2/metaengine.cpp:43
-#: engines/ultima/ultima3/metaengine.cpp:43
-#, fuzzy
-#| msgid "Quit Game"
-msgid "Exit game"
-msgstr "قم بإنهاء اللعبة"
 
 #: engines/ultima/ultima1/metaengine.cpp:53
 #, fuzzy
@@ -18687,6 +18730,7 @@ msgstr "اللعبة"
 
 #: engines/ultima/ultima2/data/data.cpp:45
 #: engines/ultima/ultima3/data/data.cpp:41
+#: engines/ultima/ultima5/data/data.cpp:43
 #, fuzzy
 #| msgid "<original>"
 msgid "Original (CGA)"
@@ -18764,6 +18808,7 @@ msgid "Yell"
 msgstr ""
 
 #: engines/ultima/ultima3/data/data.cpp:41
+#: engines/ultima/ultima5/data/data.cpp:43
 #, fuzzy
 #| msgid "PC-9801 (16 Colors)"
 msgid "EGA (16 colors)"

@@ -86,7 +86,7 @@ PhysicalObject *find(Scene &scene, const Common::String &name) {
 	uint32 id = 0;
 	g_ngi->_gameProject->_objectIds.findId(name, id);
 	for (PhysicalObject *object : scene._physListener->_objects) {
-		if (object->_id == static_cast<int16>(id))
+		if (object->_id == static_cast<int>(id))
 			return object;
 	}
 	return nullptr;
@@ -164,7 +164,7 @@ void checkJoint(Scene &scene, PhysicalObject *anchor, PhysicalObject *swing) {
 	attr(body2, "x", "0");
 	attr(body2, "y", "0");
 
-	Joint *built = listener._jointBuilder->buildJoint(doc.first());
+	Joint *built = listener._jointBuilder->buildJoint(*doc.first());
 	check(built != nullptr, "the joint builder makes a distance joint");
 	if (!built)
 		return;
@@ -388,7 +388,7 @@ void runProgrammatic() {
 
 	if (!visibleId.empty()) {
 		check(scene._pictureObjects.size() == pictures + 1, "VISOBJ made a copy of the picture in the scene");
-		GameObject *copy = ball->_geoms[0]->getVisObj() ? ball->_geoms[0]->getVisObj()->_visObj : nullptr;
+		VisibleObject *copy = ball->_geoms[0]->getVisObj() ? ball->_geoms[0]->getVisObj()->_visObj : nullptr;
 		if (copy) {
 			const Vector2 center = copy->getCenterF();
 			Vector2 pos = ball->getPos();
