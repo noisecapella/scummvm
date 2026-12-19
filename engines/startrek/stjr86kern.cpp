@@ -6,6 +6,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <cstdio>
+#include <cstdarg>
 #include <cctype>
 #include <ctime>
 #include <sys/stat.h>
@@ -1155,6 +1156,8 @@ bool Stjr86Kernel::bootExe(Stjr86Cpu *cpu, const std::string &exePath,
 
 	// 7. Load MZ image at loadseg = _psp + 16 = 0x01A2.
 	uint16_t loadseg = (uint16_t)(_psp + 16);
+	_imgLin = (uint32_t)loadseg << 4;
+	_imgSize = imagesize;
 	if (dbg) fprintf(stderr, "[boot] loading image at %04X (size %u)\n", loadseg, imagesize);
 	fseek(f, headersize, SEEK_SET);
 	uint32_t remaining = imagesize;
@@ -1184,7 +1187,11 @@ bool Stjr86Kernel::bootExe(Stjr86Cpu *cpu, const std::string &exePath,
 	fclose(f);
 
 	// 9. Set DOS state: current PSP, DTA, IVT for the program.
-	_dta = ((uint32_t)_psp << 4) | 0x80;     // DOSBox: dos.dta(RealMake(pspseg, 0x80))
+	// DOSBox: dos.dta(RealMake(pspseg, 0x80)) -- a PACKED seg:off RealPt, not a
+	// linear address.  (INT 21h AH=2Fh Get DTA returns ES=seg, BX=off; with a
+	// linear value here the game's save/restore-DTA around FindFirst/FindNext
+	// installed DTA 0000:19A0 and every later FCA open/read/close went wild.)
+	_dta = ((uint32_t)_psp << 16) | 0x80;
 
 	// 10. Set CPU regs to the program's first-instruction state.
 	uint16_t cs = (uint16_t)(loadseg + head_initCS);
@@ -1330,6 +1337,53 @@ bool Stjr86Kernel::closeFile(uint16_t h) {
 bool Stjr86Kernel::readFile(uint16_t h, uint32_t buf, uint16_t *count) {
 	int s = handleOf(h);
 	if (s < 0 || !_sft[s].used) { setErr(ERR_INVALID_HANDLE); return false; }
+	// A file read whose destination lands inside the guest's own loaded .EXE image
+	// destroys the program's code.  The guest computes that destination itself, so this
+	// only ever fires once some earlier kernel answer has fed it a bogus address; print it
+	// with the file name and let the emulator dump the instructions that led here.
+	// Only a destination in a page the CPU has actually executed code from counts as a
+	// clobber: the .EXE's own data/BSS is inside the image range as well.
+	if (g_imgWatch && _imgSize && buf >= _imgLin && buf < _imgLin + _imgSize &&
+	    g_execPage[buf >> 12]) {
+		fprintf(stderr, "[read-clobber] h=%u name=[%s] count=%u -> linear %05X lands in EXECUTED code of image %05X..%05X | AX=%04X BX=%04X CX=%04X DX=%04X DS=%04X ES=%04X SS=%04X SP=%04X CS=%04X IP=%04X FS=%04X GS=%04X\n",
+		        (unsigned)h, _sft[s].name.c_str(), (unsigned)*count, buf, _imgLin, _imgLin + _imgSize,
+		        _cpu->r.ax, _cpu->r.bx, _cpu->r.cx, _cpu->r.dx, _cpu->r.ds, _cpu->r.es, _cpu->r.ss,
+		        _cpu->r.sp, _cpu->r.cs, (uint16_t)_cpu->ip, _cpu->r.fs, _cpu->r.gs);
+		g_readClobber = 1;
+		// STJR86_RAMAT=<prefix>[:<hex CX>]: write a 1 MB RAM image and a register file in the
+		// same format as the tracer DOSBox build (DOSBOX_SNAP_READCX), so the two machine
+		// states at the very same DOS read can be diffed byte for byte.
+		if (const char *ra = getenv("STJR86_RAMAT")) {
+			static bool done = false;
+			uint32_t wantCx = 0xFFFFFFFF;
+			const char *colon = strchr(ra, ':');
+			if (colon) wantCx = (uint32_t)strtoul(colon + 1, nullptr, 16);
+			if (!done && (*count == wantCx || wantCx == 0xFFFFFFFF)) {
+				done = true;
+				char nm[512];
+				int n = colon ? (int)(colon - ra) : (int)strlen(ra);
+				snprintf(nm, sizeof(nm), "%.*s", n, ra);
+				FILE *f = fopen((std::string(nm) + ".ram").c_str(), "wb");
+				if (f) {
+					for (uint32_t a = 0; a < 0x100000; a++) fputc(_cpu->readMem8(a), f);
+					fclose(f);
+				}
+				f = fopen((std::string(nm) + ".regs").c_str(), "wt");
+				if (f) {
+					fprintf(f, "why=read-cx\n");
+					fprintf(f, "CS=%04X IP=%04X SS=%04X SP=%04X DS=%04X ES=%04X FS=%04X GS=%04X\n",
+					        _cpu->r.cs, (uint16_t)_cpu->ip, _cpu->r.ss, _cpu->r.sp, _cpu->r.ds, _cpu->r.es,
+					        _cpu->r.fs, _cpu->r.gs);
+					fprintf(f, "AX=%04X BX=%04X CX=%04X DX=%04X SI=%04X DI=%04X BP=%04X FL=%04X\n",
+					        _cpu->r.ax, _cpu->r.bx, _cpu->r.cx, _cpu->r.dx, _cpu->r.si, _cpu->r.di,
+					        _cpu->r.bp, _cpu->flags);
+					fprintf(f, "seq=%llu\n", (unsigned long long)_cpu->traceSeq);
+					fclose(f);
+				}
+				fprintf(stderr, "[ramat] wrote %s.ram at read of %u bytes (handle %u)\n", nm, (unsigned)*count, (unsigned)h);
+			}
+		}
+	}
 	if (_sft[s].iso) {                                 // isoFile::Read(): clamp to fileEnd, sector copy
 		uint16_t n = *count;
 		if (_sft[s].offset + n > _sft[s].size) n = (uint16_t)(_sft[s].size - _sft[s].offset);
@@ -1527,7 +1581,90 @@ bool Stjr86Kernel::int21(Stjr86Cpu &cpu) {
 		uint32_t np = 0;
 		if (seekFile(r.bx, &pos, cpu.al(), &np)) {
 			r.ax = (uint16_t)(np & 0xFFFF); r.dx = (uint16_t)(np >> 16); setCF(false);
-		} else { r.ax = _errlevel; setCF(true); }
+		} else {
+			r.ax = _errlevel; setCF(true);
+			// STJR86_STALL=1: a failed seek that the guest retries is the signature of the
+			// post-intro spin (AX=6 invalid handle, BX=24, AL=2, forever).  Dump enough
+			// guest state once to see where the bogus handle came from.
+			_seekFailDiag++;
+			if (getenv("STJR86_STALL") && _seekFailDiag <= 3) {
+				fprintf(stderr, "[seekfail] #%d err=%u h=%u pos=%d kind=%u | AX=%04X BX=%04X CX=%04X DX=%04X SI=%04X DI=%04X BP=%04X DS=%04X ES=%04X SS=%04X SP=%04X CS=%04X IP=%04X\n",
+				        (int)_seekFailDiag, _errlevel, r.bx, pos, cpu.al(),
+				        r.ax, r.bx, r.cx, r.dx, r.si, r.di, r.bp, r.ds, r.es, r.ss, r.sp,
+				        cpu.r.cs, (uint16_t)cpu.ip);
+				fprintf(stderr, "[seekfail]   handles 0..31:");
+				for (int i = 0; i < 32; i++) fprintf(stderr, " %d", _handle[i]);
+				fprintf(stderr, "\n");
+				uint32_t ss = segOff(r.ss, r.sp);
+				fprintf(stderr, "[seekfail]   stack:");
+				for (int i = 0; i < 16; i++)
+					fprintf(stderr, " [%04X]=%04X", (uint16_t)(r.sp + i * 2), rd16(ss + i * 2));
+				fprintf(stderr, "\n");
+				if (r.bp) {
+					uint32_t bp = segOff(r.ss, r.bp);
+					fprintf(stderr, "[seekfail]   locals:");
+					for (int i = -4; i <= 8; i++)
+						fprintf(stderr, " %s%04X=%04X", i < 0 ? "-" : "+",
+						        (uint16_t)(i < 0 ? -i : i) * 2, rd16(bp + (int)(i * 2)));
+					fprintf(stderr, "\n");
+				}
+				uint32_t ds = segOff(r.ds, r.si);
+				fprintf(stderr, "[seekfail]   DS:SI:");
+				for (int i = 0; i < 8; i++) fprintf(stderr, " +%02X=%04X", i * 2, rd16(ds + i * 2));
+				fprintf(stderr, "\n");
+				uint32_t dd = segOff(r.ds, r.di);
+				fprintf(stderr, "[seekfail]   DS:DI:");
+				for (int i = 0; i < 8; i++) fprintf(stderr, " +%02X=%04X", i * 2, rd16(dd + i * 2));
+				fprintf(stderr, "\n");
+				// The instruction pipe shows the guest walking through a region filled with
+				// 0x15 bytes (05 15 15 = add ax,1515), so dump the code area and the filler.
+				{
+					const uint32_t csla = segOff(cpu.r.cs, (uint16_t)cpu.ip);
+					fprintf(stderr, "[seekfail]   bytes at CS:IP-0x40:");
+					for (int i = -0x40; i < 0x20; i += 2) fprintf(stderr, " %02X%02X", cpu.readMem8(csla + i), cpu.readMem8(csla + i + 1));
+					fprintf(stderr, "\n");
+					// STJR86_WWATCH post-mortem: final content of the window plus the last
+					// writes into it (newest last) — shows who clobbered an area the guest
+					// later executes or reads.
+					if (g_watchWrtAddr != 0xFFFFFFFFu) {
+						fprintf(stderr, "[seekfail]   window %05X..%05X content:", g_watchWrtAddr, g_watchWrtAddr + 31);
+						for (int i = 0; i < 32; i += 2) fprintf(stderr, " %02X%02X", cpu.readMem8(g_watchWrtAddr + i), cpu.readMem8(g_watchWrtAddr + i + 1));
+						fprintf(stderr, "\n");
+						const uint32_t tot = g_watchWrtRingN < WWATCH_RING ? g_watchWrtRingN : WWATCH_RING;
+						fprintf(stderr, "[seekfail]   last %u of %u writes into the window:\n", tot, g_watchWrtHits);
+						for (uint32_t k = 0; k < tot; k++) {
+							const uint32_t i = (g_watchWrtRingN + k) % WWATCH_RING;
+							const WWatchHit &h = g_watchWrtRing[i];
+							fprintf(stderr, "[seekfail]     wwatch#%u: write%d %05X = %08X from %04X:%04X [%02X %02X %02X %02X %02X %02X] AX=%04X CX=%04X DX=%04X SI=%04X DI=%04X BP=%04X DS=%04X ES=%04X SP=%04X\n",
+									h.n, h.size, h.addr, h.v, h.cs, h.ip, h.op[0], h.op[1], h.op[2], h.op[3], h.op[4], h.op[5],
+									h.ax, h.cx, h.dx, h.si, h.di, h.bp, h.ds, h.es, h.sp);
+						}
+						fflush(stderr);
+					}
+					// Byte histogram of the 64K segment: is it code or filler?
+					int hist[256];
+					for (int i = 0; i < 256; i++) hist[i] = 0;
+					const uint32_t sa = segOff(0x1D3A, 0);
+					for (uint32_t i = 0; i < 0x10000; i++) hist[cpu.readMem8(sa + i)]++;
+					fprintf(stderr, "[seekfail]   seg 1D3A byte histogram (top): ");
+					for (int k = 0; k < 6; k++) {
+						int best = -1, bv = -1;
+						for (int i = 0; i < 256; i++) if (hist[i] > bv) { bv = hist[i]; best = i; }
+						fprintf(stderr, "%02X:%d ", best, bv);
+						hist[best] = 0;
+					}
+					fprintf(stderr, "\n");
+				}
+				// Which files does the game have open right now?
+				for (int i = 3; i < 32; i++) {
+					if (!_sft[i].used) continue;
+					int hh = -1;
+					for (int j = 0; j < 32; j++) if (_handle[j] == i) { hh = j; break; }
+					fprintf(stderr, "[seekfail]   sft slot %d handle %d iso=%d size=%u off=%u name=%s\n",
+					        i, hh, (int)_sft[i].iso, _sft[i].size, _sft[i].offset, _sft[i].name.c_str());
+				}
+			}
+		}
 		return true;
 	}
 	case 0x0E:	// Select default drive.  DOSBox: DOS_SetDefaultDrive(DL); AL = DOS_DRIVES.
@@ -2139,6 +2276,16 @@ bool Stjr86Kernel::interrupt(int vec, Stjr86Cpu &cpu) {
 		return true;
 	}
 	if (modelled(vec, ah)) {
+		// Oracle diff: emit the same field layout as the patched-DOSBox trace
+		// (`# SYS <seq> vec=NN at CS:IP IN AX BX CX DX SI DI BP SP DS ES SS FLAGS OUT ...`).
+		const bool sysTrace = getenv("STJR86_SYSTRACE") != nullptr;
+		uint16_t sin[12], eout[12];
+		uint16_t sCs = cpu.r.cs, sIp = (uint16_t)cpu.ip;
+		if (sysTrace) {
+			sin[0] = cpu.r.ax; sin[1] = cpu.r.bx; sin[2] = cpu.r.cx; sin[3] = cpu.r.dx;
+			sin[4] = cpu.r.si; sin[5] = cpu.r.di; sin[6] = cpu.r.bp; sin[7] = cpu.r.sp;
+			sin[8] = cpu.r.ds; sin[9] = cpu.r.es; sin[10] = cpu.r.ss; sin[11] = cpu.flags;
+		}
 		bool h = (vec == 0x21) ? int21(cpu)
 		     : (vec == 0x67) ? emsInterrupt(cpu)
 		     : (vec == 0x33) ? int33(cpu)
@@ -2146,6 +2293,16 @@ bool Stjr86Kernel::interrupt(int vec, Stjr86Cpu &cpu) {
 		     : (vec == 0x16) ? int16(cpu)
 		     : (vec == 0x15) ? int15(cpu) : false;
 		dosExit(cpu);
+		if (sysTrace) {
+			eout[0] = cpu.r.ax; eout[1] = cpu.r.bx; eout[2] = cpu.r.cx; eout[3] = cpu.r.dx;
+			eout[4] = cpu.r.si; eout[5] = cpu.r.di; eout[6] = cpu.r.bp; eout[7] = cpu.r.sp;
+			eout[8] = cpu.r.ds; eout[9] = cpu.r.es; eout[10] = cpu.r.ss; eout[11] = cpu.flags;
+			fprintf(stderr, "# SYS %llu vec=%02X at %04X:%04X IN %04X %04X %04X %04X %04X %04X %04X %04X %04X %04X %04X %04X OUT %04X %04X %04X %04X %04X %04X %04X %04X %04X %04X %04X %04X%s\n",
+			        (unsigned long long)cpu.traceSeq, vec, sCs, sIp,
+			        sin[0], sin[1], sin[2], sin[3], sin[4], sin[5], sin[6], sin[7], sin[8], sin[9], sin[10], sin[11],
+			        eout[0], eout[1], eout[2], eout[3], eout[4], eout[5], eout[6], eout[7], eout[8], eout[9], eout[10], eout[11],
+			        h ? "" : " UNHANDLED");
+		}
 		if (!h) { _resync = true; _resyncs++; }   // e.g. an INT 21h AH we fall through on
 		if (getenv("STJR_DEBUG"))
 			fprintf(stderr, "[svc] @%llu INT %02X AH=%02X -> AX=%04X BX=%04X DX=%04X CF=%d %s\n",
@@ -2406,6 +2563,18 @@ bool Stjr86Kernel::emmOpenDevice(const std::string &name, uint16_t *handle) {
 // dispatch still performs the IRET, and the driver re-syncs from the oracle.
 bool Stjr86Kernel::emsInterrupt(Stjr86Cpu &cpu) {
 	Reg16 &r = cpu.r;
+	const bool emsTrace = getenv("STJR86_EMSTRACE") != nullptr;
+	struct EmsTraceOut {
+		Stjr86Cpu *c;
+		bool on;
+		uint16_t ax, bx, cx, dx;
+		uint32_t esdi;
+		~EmsTraceOut() {
+			if (on)
+				fprintf(stderr, "[ems] IN AX=%04X BX=%04X CX=%04X DX=%04X ES:DI=%06X | OUT AH=%02X AL=%02X BX=%04X CX=%04X DX=%04X\n",
+				        ax, bx, cx, dx, esdi, c->ah(), c->al(), c->r.bx, c->r.cx, c->r.dx);
+		}
+	} eto{&cpu, emsTrace, r.ax, r.bx, r.cx, r.dx, segOff(r.es, r.di) & 0xFFFFFFu};
 	switch (cpu.ah()) {
 	case 0x40:		cpu.setAh((uint8_t)(EMM_NO_ERROR)); break;			// Get Status
 	case 0x41:		r.bx = 0xE000; cpu.setAh((uint8_t)(EMM_NO_ERROR)); break;	// Get PageFrame Segment
@@ -2523,6 +2692,136 @@ void Stjr86Kernel::pushKey(uint16_t sc) { _kbd.pushKey((uint8_t)sc); }
 // and +9, and MPU401 itself lives at 0x330/0x331.
 // ---------------------------------------------------------------------------
 
+// --- STJR86_AUDIO_TRACE ------------------------------------------------------
+// STJR86_AUDIO_TRACE=/abs/path.txt logs a decoded, timestamped timeline of every
+// guest access to audio-relevant I/O: 8237 DMA controller (+page regs), PIT,
+// speaker PPI (0x61), PIC, SB16 (0x220-0x22f) and MPU-401 (0x330/0x331), plus
+// pseudo-events from the SB DMA engine.  Used to diagnose silent-audio bugs from
+// the real handshake: what the game polled, what we returned, where it gave up.
+// MPU-401 reads are capped at 200 lines (a GM probe can poll >100k times); the
+// whole trace caps at 50000 lines.
+FILE *Stjr86Kernel::g_audioTrace = nullptr;
+bool Stjr86Kernel::g_audioTraceTried = false;
+int Stjr86Kernel::g_audioTraceLines = 0;
+int Stjr86Kernel::g_mpuTraceReads = 0;
+
+void Stjr86Kernel::audioTraceInit() {
+	if (!g_audioTraceTried) {
+		g_audioTraceTried = true;
+		if (const char *p = getenv("STJR86_AUDIO_TRACE")) g_audioTrace = fopen(p, "wb");
+	}
+}
+
+bool Stjr86Kernel::audioTraceable(uint16_t p) {
+	if (p <= 0x0f) return true;                                     // 8237 ctrl 0
+	if (p >= 0x81 && p <= 0x8f) return true;                        // DMA page regs / ctrl 1 status
+	if (p >= 0xc0 && p <= 0xcf) return true;                        // 8237 ctrl 1 addr/count
+	if (p == 0xd4 || p == 0xd6) return true;                        // ctrl 1 flip-flop/mask
+	if (p == 0x61) return true;                                     // speaker gate (PPI)
+	if (p >= 0x40 && p <= 0x43) return true;                        // PIT
+	if (p == 0x20 || p == 0x21 || p == 0xa0 || p == 0xa1) return true;  // PIC (EOI/IMR)
+	if (p >= 0x220 && p <= 0x22f) return true;                      // SB16
+	if (p >= 0x330 && p <= 0x331) return true;                      // MPU-401
+	return false;
+}
+
+const char *Stjr86Kernel::audioPortName(uint16_t p) {
+	switch (p) {
+	case 0x000: return "DMA_ADDR0";  case 0x001: return "DMA_CNT0";
+	case 0x002: return "DMA_ADDR1";  case 0x003: return "DMA_CNT1";
+	case 0x004: return "DMA_ADDR2";  case 0x005: return "DMA_CNT2";
+	case 0x006: return "DMA_ADDR3";  case 0x007: return "DMA_CNT3";
+	case 0x008: return "DMA_STATUS"; case 0x009: return "DMA_REQ";
+	case 0x00A: return "DMA_MASK";   case 0x00B: return "DMA_MODE";
+	case 0x00C: return "DMA_FFCLR";  case 0x00D: return "DMA_MSTRCLR";
+	case 0x00E: return "DMA_PRESET"; case 0x00F: return "DMA_INTAB";
+	case 0x081: return "DMA_PAGE2";  case 0x082: return "DMA_PAGE3"; case 0x083: return "DMA_PAGE1";
+	case 0x088: return "DMA16_STAT"; case 0x089: return "DMA_PAGE6"; case 0x08A: return "DMA_PAGE7";
+	case 0x08B: return "DMA_PAGE5";  case 0x087: return "DMA16_CLR";
+	case 0x0C4: return "D16_ADDR5";  case 0x0C5: return "D16_CNT5";
+	case 0x0C6: return "D16_ADDR6";  case 0x0C7: return "D16_CNT6";
+	case 0x0C8: return "D16_ADDR7";  case 0x0C9: return "D16_CNT7";
+	case 0x0D4: return "D16_FFCLR";  case 0x0D6: return "D16_MASK";
+	case 0x061: return "PPI_SPKR";
+	case 0x040: return "PIT_C0"; case 0x041: return "PIT_C1"; case 0x042: return "PIT_C2"; case 0x043: return "PIT_CTL";
+	case 0x020: return "PIC_CMD"; case 0x021: return "PIC_IMR"; case 0x0A0: return "PIC2_CMD"; case 0x0A1: return "PIC2_IMR";
+	case 0x220: return "SB_WR0?";
+	case 0x222: return "SB_DSP_WR"; case 0x223: return "SB_DSP_WR";
+	case 0x224: return "SB_MIX_IDX"; case 0x225: return "SB_MIX_DAT"; case 0x226: return "SB_DSP_RESET";
+	case 0x22A: return "SB_DSP_DATA"; case 0x22C: return "SB_DSP_C/WST"; case 0x22D: return "SB_DSP_WR";
+	case 0x22E: return "SB_DSP_RSTA"; case 0x22F: return "SB_DSP_ACK16";
+	case 0x330: return "MPU_DATA"; case 0x331: return "MPU_CMD";
+	default: return "?";
+	}
+}
+
+void Stjr86Kernel::audioTraceLog(long tms, uint16_t port, uint8_t val, bool write) {
+	if (!g_audioTrace || g_audioTraceLines >= 50000) return;
+	if ((port == 0x330 || port == 0x331) && (!write || port == 0x330)) {
+		if (g_mpuTraceReads >= 200) {
+			if (g_mpuTraceReads == 200) {
+				g_mpuTraceReads++;
+				fprintf(g_audioTrace, "t=%7ld    MPU access trace suppressed after 200\n", tms);
+			}
+			return;
+		}
+		g_mpuTraceReads++;
+	}
+	fprintf(g_audioTrace, "t=%7ld %c %03X %-13s val=%02X\n", tms, write ? 'W' : 'R', port,
+	        audioPortName(port), val);
+	g_audioTraceLines++;
+	if ((g_audioTraceLines & 255) == 0) fflush(g_audioTrace);
+}
+
+void Stjr86Kernel::audioTraceMsg(long tms, const char *fmt, ...) {
+	if (!g_audioTrace || g_audioTraceLines >= 50000) return;
+	fprintf(g_audioTrace, "t=%7ld *** ", tms);
+	va_list ap; va_start(ap, fmt); vfprintf(g_audioTrace, fmt, ap); va_end(ap);
+	fputc('\n', g_audioTrace);
+	g_audioTraceLines++;
+	fflush(g_audioTrace);
+}
+
+// --- MPU-401 stub when MIDI is disabled (STJR86_MPU unset) --------------------
+// The kernel itself answers 0x330/0x331 here.  It used to return a *constant*
+// 0xbf/0xfe, which BREAKS the game's MIDI probe: the probe writes 0xFF (reset)
+// to 0x331 and then polls status until an ACK (0xFE) is pending on the data
+// port.  The trace (STJR86_AUDIO_TRACE) shows exactly 2^17 status reads and a
+// timeout - and immediately afterwards the game writes 0xD3 (speaker off),
+// resets the DSP and never touches SB16 again: the whole audio stack went down
+// with the MIDI probe (silent Interplay logo).  The glue MPU-401 in stjr86emu
+// queues ACKs after every command (DOSBox mpu401.cpp semantics) and the probe
+// passes there - so do the same here with no synth attached: every command
+// queues ACK 0xFE; data-port MIDI is swallowed.  The game then believes MIDI is
+// present (music inaudible) and proceeds to start its SB digital path.
+// Status semantics match the glue: 0x3f = reply queued (data readable), 0xbf = idle.
+static uint8_t s_mpuAckQ[16];
+static int s_mpuAckHead = 0, s_mpuAckTail = 0;
+
+static void mpuStubQueue(uint8_t b) {
+	int next = (s_mpuAckTail + 1) & 15;
+	if (next != s_mpuAckHead) { s_mpuAckQ[s_mpuAckTail] = b; s_mpuAckTail = next; }
+}
+static bool mpuStubEmpty() { return s_mpuAckHead == s_mpuAckTail; }
+static uint8_t mpuStubRead() {
+	if (s_mpuAckHead != s_mpuAckTail) {
+		uint8_t b = s_mpuAckQ[s_mpuAckHead];
+		s_mpuAckHead = (s_mpuAckHead + 1) & 15;
+		return b;
+	}
+	return 0xfe;                       // MSG_MPU_ACK when nothing queued
+}
+static void mpuStubCommand(uint8_t v) {
+	if (v == 0xff) s_mpuAckHead = s_mpuAckTail = 0;      // reset: clear queues
+	switch (v) {
+	case 0xac: mpuStubQueue(0xfe); mpuStubQueue(0x01); return;   // OEM revision
+	case 0xad: mpuStubQueue(0xfe); mpuStubQueue(0x00); return;   // firmware revision
+	case 0xaf: mpuStubQueue(0xfe); mpuStubQueue(100);  return;   // tempo
+	case 0xfe: return;                                          // clear buffers: no ACK
+	default:   mpuStubQueue(0xfe); return;                      // ACK everything else
+	}
+}
+
 // DSP_cmd_len_sb16[] from sblaster.cpp (input bytes per command)
 static const uint8_t sb16CmdLen[256] = {
   0,0,0,0, 1,2,0,0, 1,0,0,0, 0,0,2,1,  // 0x00
@@ -2637,6 +2936,7 @@ void Stjr86Kernel::sbFinishReset() {
 	if (_sb.outUsed < 64) { _sb.outQueue[(_sb.outPos + _sb.outUsed) & 63] = 0xaa; _sb.outUsed++; }
 	_sb.dspState = 0;
 	_sb.resetWait = 0;
+	if (g_audioTrace) audioTraceMsg((long)_vga.hostMs, "SB-DSP-RESET done, 0xaa queued");
 }
 
 /* advance the deferred event; called from the ports a DSP driver polls */
@@ -2681,6 +2981,12 @@ void Stjr86Kernel::sbDmaStart(int dmaMode, uint32_t length, bool autoinit, bool 
 	_dspDma.fracAcc = 0;
 	// Clear DMA mask so we can read from the channel.
 	dmaClearMask(_dspDma.dmaChan);
+	if (g_audioTrace)
+		audioTraceMsg((long)_vga.hostMs,
+		              "SB-DMA-START chan=%d mode=%d len=%u auto=%d stereo=%d sign=%d freq=%d lin=%06X page=%02X cnt=%u",
+		              _dspDma.dmaChan, dmaMode, length, (int)autoinit, (int)stereo, (int)sign,
+		              _dspDma.freq, dmaLinear(_dspDma.dmaChan), _dma.ch[_dspDma.dmaChan].page,
+		              _dma.ch[_dspDma.dmaChan].currCnt);
 	if (getenv("STJR_DEBUG")) fprintf(stderr,
 	    "[sb-dma-start] mode=%d len=%u auto=%d stereo=%d sign=%d freq=%d rate=%d\n",
 	    dmaMode, length, (int)autoinit, (int)stereo, (int)sign, _dspDma.freq, _dspDma.rate);
@@ -2701,6 +3007,9 @@ void Stjr86Kernel::sbAudioDrain(uint64_t hostMs) {
 	if (want == 0) return;
 	int chan = _dspDma.dmaChan;
 	uint32_t lin = dmaLinear(chan);
+	if (g_audioTrace)
+		audioTraceMsg((long)_vga.hostMs, "SB-DMA-DRAIN chan=%d n=%u lin=%06X left=%u",
+		              chan, (unsigned)want, lin, _dspDma.left - (unsigned)want);
 	if (_dspDma.dmaMode == 3) {
 		// 16-bit DMA: want = number of 16-bit words (samples).  Bytes to read = 2*want.
 		for (uint32_t i = 0; i < want; i++) {
@@ -2720,6 +3029,11 @@ void Stjr86Kernel::sbAudioDrain(uint64_t hostMs) {
 	}
 	_dspDma.left -= (uint32_t)want;
 	if (_dspDma.left == 0) {
+		// 8237 terminal-count + DREQ status bits (real hardware sets TC when the
+		// transfer completes; drivers poll port 0x08 bit 5 as a DMA-complete check
+		// when they do not trust the IRQ).  Cleared by a write to port 0x08.
+		_dma.status |= (uint8_t)((1u << (chan & 3)) | (1u << (4 + (chan & 3))));
+		if (g_audioTrace) audioTraceMsg((long)_vga.hostMs, "SB-DMA-DONE chan=%d IRQ7 raised status=%02X", chan, _dma.status);
 		// DOSBox: raise IRQ7 (SB_RaiseIRQ(8) for 8-bit, SB_RaiseIRQ(16) for 16-bit)
 		if (_dspDma.dmaMode >= 3) { if (!_dspDma.irq16) { _dspDma.irq16 = true; _sb.pending16 = true; _cpu->injectInterrupt(0x0f); } }
 		else                       { if (!_dspDma.irq8)  { _dspDma.irq8  = true; _sb.pending8  = true; _cpu->injectInterrupt(0x0f); } }
@@ -2881,6 +3195,14 @@ void Stjr86Kernel::sbDspDoWrite(uint8_t val) {
 }
 
 uint8_t Stjr86Kernel::portRead(uint16_t port) {
+	uint8_t v = portReadRaw(port);
+	audioTraceInit();
+	if (g_audioTrace && audioTraceable(port))
+		audioTraceLog((long)_vga.hostMs, port, v, false);
+	return v;
+}
+
+uint8_t Stjr86Kernel::portReadRaw(uint16_t port) {
 	/* 8259A (pic.cpp read_command/read_data).  read_command returns the in-service or
 	   request bits - 0 while no IRQ is being serviced, which is the only case a driver
 	   polls it in; read_data returns the mask register. */
@@ -2889,6 +3211,30 @@ uint8_t Stjr86Kernel::portRead(uint16_t port) {
 	case 0x021: return _picImr[0];
 	case 0x0a0: return 0x00;
 	case 0x0a1: return _picImr[1];
+	/* 8237 DMA address/count readback through the byte flip-flop (DOSBox dma.cpp
+	   read_address/read_count: flipFlop ^= 1 first, low byte when now-set).  SB
+	   drivers DMA-loopback-test by programming addr/cnt then reading them back; a
+	   0xff readback fails the test and the driver silently disables audio. */
+	case 0x00: case 0x01: case 0x02: case 0x03: case 0x04: case 0x05: case 0x06: case 0x07: {
+		int c = (port >> 1) & 3;
+		_dma.flipFlop[0] ^= 1;
+		uint16_t v = (port & 1) ? _dma.ch[c].currCnt : _dma.ch[c].currAddr;
+		return _dma.flipFlop[0] ? (uint8_t)(v & 0xff) : (uint8_t)(v >> 8);
+	}
+	case 0x0a: {                                 // mask readback: active bits inverted
+		uint8_t m = 0;
+		for (int i = 0; i < 4; i++) if (_dma.ch[i].masked) m |= (uint8_t)(1 << i);
+		return (uint8_t)(~m & 0x0f);
+	}
+	case 0xc0: case 0xc1: case 0xc2: case 0xc3: case 0xc4: case 0xc5:
+	case 0xc6: case 0xc7: case 0xc8: case 0xc9: case 0xca: case 0xcb:
+	case 0xcc: case 0xcd: case 0xce: case 0xcf: {
+		int c = 4 + ((port - 0xc0) >> 1);
+		_dma.flipFlop[1] ^= 1;
+		uint16_t v = (port & 1) ? _dma.ch[c].currCnt : _dma.ch[c].currAddr;
+		return _dma.flipFlop[1] ? (uint8_t)(v & 0xff) : (uint8_t)(v >> 8);
+	}
+	case 0xd4: _dma.flipFlop[1] = 0; return 0xff;   // ctrl-1 flip-flop clear (write-only in DOSBox; harmless)
 	case 0x060: return _kbd.readPort60();           // 8042 data port (read_p60: drains queue)
 	case 0x061: return _kbd.readPort61();           // speaker/timer gate bits
 	case 0x064: return _kbd.readPort64();           // 8042 status port (0x1c | hasdata)
@@ -2935,12 +3281,15 @@ uint8_t Stjr86Kernel::portRead(uint16_t port) {
 		if (_vga.readHandler(port)) return _vga.read(port);
 		return 0xff;                       // no handler installed at this port
 	}
-	if (port == 0x331) return 0xbf;    // MPU401_ReadStatus: 0x3f | 0x80 (output queue empty)
-	if (port == 0x330) return 0xfe;    // MPU401_ReadData: MSG_MPU_ACK (queue empty)
+	if (port == 0x331) return mpuStubEmpty() ? 0xbf : 0x3f;   // 0x3f = ACK/reply pending on data port
+	if (port == 0x330) return mpuStubRead();
 	return 0xff;                       // uninstalled port: IO_ReadBlocked returns ~0
 }
 
 void Stjr86Kernel::portWrite(uint16_t port, uint8_t val) {
+	audioTraceInit();
+	if (g_audioTrace && audioTraceable(port))
+		audioTraceLog((long)_vga.hostMs, port, val, true);
 	switch (port) {
 	case 0x021: _picImr[0] = val; return;   // write_data: irqs[i].masked = bit i
 	case 0x0a1: _picImr[1] = val; return;
@@ -2978,9 +3327,13 @@ void Stjr86Kernel::portWrite(uint16_t port, uint8_t val) {
 		else                  { _dma.ch[c].baseCnt = (_dma.ch[c].baseCnt & 0x00ff) | (val << 8); _dma.ch[c].currCnt = (_dma.ch[c].currCnt & 0x00ff) | (val << 8); }
 		return;
 	}
-	case 0x08: case 0x0d: return;                     // control reg / master clear - no read-visible state
+	case 0x08: _dma.status = 0; return;               // write to status reg: clears TC/DREQ bits
+	case 0x0d: _dma.status = 0; _dma.flipFlop[0] = 0; return;   // master clear
 	case 0x09: case 0x0a: return;                     // request / single mask
-	case 0x0b: _dma.mode = val; return;               // mode register
+	case 0x0b:                                        // mode register (bit4 = channel disable)
+		_dma.mode = val;
+		_dma.ch[val & 3].masked = (val & 0x10) != 0;
+		return;
 	case 0x0c: _dma.flipFlop[0] = 0; return;          // clear byte ptr flip-flop
 	case 0x0f: _dma.flipFlop[0] = 0; return;          // master clear flip-flop
 	case 0xd4: _dma.flipFlop[1] = 0; return;          // ctrl 1 clear flip-flop (IBM PC/AT)
@@ -3014,7 +3367,12 @@ void Stjr86Kernel::portWrite(uint16_t port, uint8_t val) {
 		case 0x04: _sb.mixerIndex = val; break;
 		case 0x05: sbCtmixerWrite(val); break;
 		case 0x06: sbDspDoReset(val); break;
-		case 0x0c: sbDspDoWrite(val); break;
+		case 0x02: case 0x03:          // SB16-native DSP write ports (DOSBox write_sb)
+		case 0x0c: case 0x0d: case 0x0e:
+			if (port == 0x22E) { /* DOSBox: 2-cycle write timing only */ }
+			sbDspDoWrite(val);
+			break;
+		case 0x0f: _sb.pending16 = false; break;   // 0x22F write = 16-bit DMA ack
 		default: break;                 // no handler installed: dropped
 		}
 		return;
@@ -3023,7 +3381,8 @@ void Stjr86Kernel::portWrite(uint16_t port, uint8_t val) {
 		_vga.write(port, val);
 		return;
 	}
-	if (port == 0x330 || port == 0x331) return;   // MPU401 data/command: MIDI output, no state to keep
+	if (port == 0x331) { mpuStubCommand(val); return; }   // commands must queue ACKs (see above)
+	if (port == 0x330) return;                            // MIDI data bytes: swallow (no synth)
 	/* DMA controller (0x00-0x0f, 0x81-0x83) and PIC (0x20/0x21, 0xa0/0xa1) writes are
 	   accepted and ignored; their reads are answered from the recorded port log in
 	   replay and return 0xff live (DOSBox installs no handler the game relies on). */

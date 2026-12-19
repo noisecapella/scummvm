@@ -15,6 +15,9 @@
 namespace Startrek {
 
 bool g_logWrites = false;
+uint32_t g_watchWrtAddr = 0xFFFFFFFF;
+uint32_t g_watchWrtSize = 32;   // STJR86_WWATCH=<addr>[:<size>] - window width, default 32
+uint32_t g_watchWrtHits = 0;
 std::vector<std::tuple<uint32_t, int, uint32_t, uint16_t, uint16_t>> g_writes;
 
 // Standalone debug stub (ScummVM uses debug(); this is a printf for the test harness).
@@ -60,11 +63,73 @@ uint16_t Stjr86Cpu::readMem16(uint32_t addr) const {
 uint32_t Stjr86Cpu::readMem32(uint32_t addr) const {
 	return (uint32)readMem16(addr) | ((uint32)readMem16(addr + 2) << 16);
 }
+bool g_imgWatch = false;
+uint8_t g_execPage[256];
+int g_readClobber = 0;
+bool g_allocTrace = false;
+uint32_t g_watchWval = 0xFFFFFFFF;
+uint32_t g_watchWvalLo = 0, g_watchWvalHi = 0;
+static uint32_t g_watchWvalHits = 0;
+uint64_t g_watchWrtCalls = 0;
+// Ring of the LAST writes into the STJR86_WWATCH window: the first hits are usually
+// the legitimate load, and the interesting one is whoever clobbers it afterwards.
+WWatchHit g_watchWrtRing[WWATCH_RING];
+uint32_t g_watchWrtRingN = 0;
+void Stjr86Cpu::logWatchWrite(uint32_t addr, int size, uint32_t v) {
+	g_watchWrtCalls++;
+	const uint32_t a = addr & 0xFFFFFu;
+	// STJR86_WVAL: value watch (see stjr86.h).  Reports stores of a chosen 16-bit value.
+	if (g_watchWval != 0xFFFFFFFFu && a >= g_watchWvalLo && a <= g_watchWvalHi) {
+		const uint16_t v16 = (uint16_t)g_watchWval;
+		const uint8_t lo = (uint8_t)v16, hi = (uint8_t)(v16 >> 8);
+		bool hit = false;
+		if (size >= 2) hit = ((uint16_t)v == v16);
+		else if (size == 1) {
+			const uint8_t b = (uint8_t)v;
+			if (b == lo && readMem8((a + 1) & 0xFFFFFu) == hi) hit = true;
+			if (b == hi && readMem8((a + 0xFFFFFu) & 0xFFFFFu) == lo) hit = true;
+		}
+		if (hit && ++g_watchWvalHits <= 60) {
+			const uint32_t cla = ((uint32_t)r.cs << 4) + (uint16_t)ip;
+			fprintf(stderr, "STJR86 wval#%u: write%d %05X = %08X (want %04X) from %04X:%04X [%02X %02X %02X %02X %02X %02X] (AX=%04X BX=%04X CX=%04X DX=%04X SI=%04X DI=%04X BP=%04X SP=%04X DS=%04X ES=%04X)\n",
+			        g_watchWvalHits, size, a, v, v16, r.cs, (uint16_t)ip,
+			        readMem8(cla), readMem8(cla + 1), readMem8(cla + 2), readMem8(cla + 3),
+			        readMem8(cla + 4), readMem8(cla + 5),
+			        r.ax, r.bx, r.cx, r.dx, r.si, r.di, r.bp, r.sp, r.ds, r.es);
+			fflush(stderr);
+		}
+	}
+	if (g_watchWrtAddr == 0xFFFFFFFFu)
+		return;
+	if (a < g_watchWrtAddr || a >= g_watchWrtAddr + g_watchWrtSize)
+		return;
+	g_watchWrtHits++;
+	const uint32_t i = g_watchWrtRingN % WWATCH_RING;
+	g_watchWrtRingN++;
+	WWatchHit &h = g_watchWrtRing[i];
+	h.n = g_watchWrtHits; h.addr = a; h.size = size; h.v = v;
+	h.cs = r.cs; h.ip = (uint16_t)ip; h.ds = r.ds; h.es = r.es; h.si = r.si; h.di = r.di;
+	h.bp = r.bp; h.ax = r.ax; h.cx = r.cx; h.dx = r.dx; h.sp = r.sp;
+	const uint32_t cla = ((uint32_t)r.cs << 4) + (uint16_t)ip;
+	for (int k = 0; k < 6; k++) h.op[k] = readMem8(cla + k);
+	// Print every hit for the first 250 (cheap post-mortem in the log itself).
+	if (g_watchWrtHits <= 250) {
+		fprintf(stderr, "STJR86 wwatch#%u: write%d %05X = %08X from %04X:%04X [%02X %02X %02X %02X %02X %02X] (AX=%04X BX=%04X CX=%04X DX=%04X SI=%04X DI=%04X BP=%04X DS=%04X ES=%04X)\n",
+			g_watchWrtHits, size, a, v, r.cs, (uint16_t)ip,
+			h.op[0], h.op[1], h.op[2], h.op[3], h.op[4], h.op[5],
+			r.ax, r.bx, r.cx, r.dx, r.si, r.di, r.bp, r.ds, r.es);
+		if ((g_watchWrtHits & 7) == 0)
+			fflush(stderr);
+	}
+}
+
 void Stjr86Cpu::writeMem8(uint32_t addr, uint8_t v) {
+	logWatchWrite(addr, 1, v);
 	if (g_logWrites) g_writes.push_back(std::make_tuple(addr & 0xFFFFFu, 1, (uint32_t)v, r.cs, (uint16_t)ip));
 	_mem[emsXlat(addr & 0xFFFFFu)] = v;
 }
 void Stjr86Cpu::writeMem16(uint32_t addr, uint16_t v) {
+	logWatchWrite(addr, 2, v);
 	if (g_logWrites) g_writes.push_back(std::make_tuple(addr & 0xFFFFFu, 2, (uint32_t)v, r.cs, (uint16_t)ip));
 	addr &= 0xFFFFF;
 	if ((addr & 0xFFFu) != 0xFFFu) {
@@ -490,6 +555,8 @@ void Stjr86Cpu::run(uint64_t maxSteps) {
 // ===================================================================
 bool Stjr86Cpu::step() {
 	if (halted) return false;
+	if (stepHook) stepHook(*this);
+	if (g_imgWatch) g_execPage[segOff(r.cs, ip) >> 12] = 1;   // STJR86_IMGWATCH code map
 	// Consume prefixes.
 	bool repNE = false;
 	bool hasRep = false;
@@ -521,7 +588,8 @@ bool Stjr86Cpu::step() {
 		uint32_t peek = segOff(r.cs, ip);
 		uint8 sOp = readMem8(peek);
 		bool isStr = (sOp >= 0xA4 && sOp <= 0xA7) || sOp == 0xAA || sOp == 0xAB ||
-		             sOp == 0xAC || sOp == 0xAD || sOp == 0xAE || sOp == 0xAF;
+		             sOp == 0xAC || sOp == 0xAD || sOp == 0xAE || sOp == 0xAF ||
+		             (sOp >= 0x6C && sOp <= 0x6F); // REP INSB/INSW/OUTSB/OUTSW (186+)
 		if (isStr) {
 			ip++; // consume the string opcode (once, before the loop)
 			bool done = false;
@@ -731,12 +799,13 @@ bool Stjr86Cpu::execOpcode(uint8 op, uint8 segOvId, bool has66) {
 			*regPtr16(sub - 0xC8) = 0;
 			return true;
 		}
-		if (sub == 0xA0 || sub == 0xA8) {          // PUSH FS / PUSH GS (FS/GS not modelled -> 0)
+		if (sub == 0xA0 || sub == 0xA8) {          // PUSH FS / PUSH GS
 			uint16 sp0 = (uint16)(r.sp - 2);
-			writeMem16(segOff(r.ss, sp0), 0); r.sp = sp0;
+			writeMem16(segOff(r.ss, sp0), sub == 0xA0 ? r.fs : r.gs); r.sp = sp0;
 			return true;
 		}
-		if (sub == 0xA1 || sub == 0xA9) {          // POP FS / POP GS (value discarded)
+		if (sub == 0xA1 || sub == 0xA9) {          // POP FS / POP GS
+			if (sub == 0xA1) r.fs = readSeg16(r.ss, r.sp); else r.gs = readSeg16(r.ss, r.sp);
 			r.sp = (uint16)(r.sp + 2);
 			return true;
 		}
@@ -1251,9 +1320,10 @@ bool Stjr86Cpu::execOpcode(uint8 op, uint8 segOvId, bool has66) {
 	// ---------- MOV r/m <-> seg (8C, 8E) ----------
 	if (op == 0x8C || op == 0x8E) {
 		decodeModRM(rmF, regF, rmIsReg, memOff, segOv);
-		// 8086 MOV seg,reg segment index: 0=ES 1=CS 2=SS 3=DS 4=ES 5=SS 6=DS 7=ES
-		auto segGet = [&](uint8 i) -> uint16 { switch (i & 7) { case 0: case 4: case 7: return r.es; case 1: return r.cs; case 2: case 5: return r.ss; default: return r.ds; } };
-		auto segSet = [&](uint8 i, uint16 v) { switch (i & 7) { case 0: case 4: case 7: r.es = v; break; case 1: r.cs = v; break; case 2: case 5: r.ss = v; break; default: r.ds = v; break; } };
+		// MOV seg,reg segment index on a 386: 0=ES 1=CS 2=SS 3=DS 4=FS 5=GS (6/7 are
+		// encodings that do not exist; DOSBox maps them to ES, so we do the same).
+		auto segGet = [&](uint8 i) -> uint16 { switch (i & 7) { case 0: case 6: case 7: return r.es; case 1: return r.cs; case 2: return r.ss; case 3: return r.ds; case 4: return r.fs; default: return r.gs; } };
+		auto segSet = [&](uint8 i, uint16 v) { switch (i & 7) { case 0: case 6: case 7: r.es = v; break; case 1: r.cs = v; break; case 2: r.ss = v; break; case 3: r.ds = v; break; case 4: r.fs = v; break; default: r.gs = v; break; } };
 		if (op == 0x8C) { uint16 v = segGet(regF); if (rmIsReg) *regPtr16(rmF) = v; else writeMem16(memOff, v); }
 		else { uint16 v = rmIsReg ? *regPtr16(rmF) : readMem16(memOff); segSet(regF, v); }
 		return true;
@@ -1309,6 +1379,13 @@ bool Stjr86Cpu::execOpcode(uint8 op, uint8 segOvId, bool has66) {
 	if (op == 0xED) { r.ax = inPort16(r.dx); return true; }
 	if (op == 0xEE) { outPort8(r.dx, (uint8)r.ax); return true; }
 	if (op == 0xEF) { outPort16(r.dx, (uint16)r.ax); return true; }
+
+	// ---------- String I/O (186+): INSB/INSW/OUTSB/OUTSW ----------
+	// Used by device drivers to move a buffer to/from a port (often REP-prefixed).
+	if (op == 0x6C) { writeSeg8(r.es, r.di, inPort8(r.dx)); if (flags & fDF) r.di--; else r.di++; return true; }
+	if (op == 0x6D) { writeSeg16(r.es, r.di, inPort16(r.dx)); if (flags & fDF) r.di -= 2; else r.di += 2; return true; }
+	if (op == 0x6E) { outPort8(r.dx, readSeg8(r.ds, r.si)); if (flags & fDF) r.si--; else r.si++; return true; }
+	if (op == 0x6F) { outPort16(r.dx, readSeg16(r.ds, r.si)); if (flags & fDF) r.si -= 2; else r.si += 2; return true; }
 
 	// ---------- CALL rel16 (E8) / CALL far (9A) ----------
 	if (op == 0xE8) { int16 rel = (int16)fetch16(); r.sp -= 2; writeSeg16(r.ss, r.sp, (uint16)ip); ip = (uint16)(ip + rel); return true; }
@@ -1366,6 +1443,8 @@ bool Stjr86Cpu::execOpcode(uint8 op, uint8 segOvId, bool has66) {
 		setFlag(fSF, (nal & 0x80) != 0); setFlag(fZF, nal == 0); setFlag(fPF, parity8(nal));
 		return true;
 	}
+	// SALC/SETALC (D6): AL = CF ? 0xFF : 0x00 (undocumented 8086/186+; no flags changed)
+	if (op == 0xD6) { r.ax = (uint16)((r.ax & 0xFF00) | (cf() ? 0xFF : 0x00)); return true; }
 	// XLAT (D7): AL = DS:[BX + AL]
 	if (op == 0xD7) {
 		uint16 eff = (uint16)(r.bx + (uint8)(r.ax & 0xFF));

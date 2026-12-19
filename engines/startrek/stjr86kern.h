@@ -197,6 +197,20 @@ public:
 	// semantics: for reads the returned byte is the device's answer.
 	uint8_t portRead(uint16_t port);
 	void    portWrite(uint16_t port, uint8_t val);
+	uint8_t portReadRaw(uint16_t port);   // untraced implementation (portRead wraps it)
+
+	// --- STJR86_AUDIO_TRACE=/abs/path.txt (see stjr86kern.cpp) ----
+	// Decoded timeline of audio-relevant I/O (8237 DMA, PIT, PPI 0x61, PIC,
+	// SB16 0x220-0x22f, MPU-401) + SB DMA engine pseudo-events.
+	static FILE *g_audioTrace;
+	static bool  g_audioTraceTried;
+	static int   g_audioTraceLines;
+	static int   g_mpuTraceReads;         // MPU reads capped (GM probes poll >100k)
+	static void  audioTraceInit();
+	static bool  audioTraceable(uint16_t p);
+	static const char *audioPortName(uint16_t p);
+	static void  audioTraceLog(long tms, uint16_t port, uint8_t val, bool write);
+	static void  audioTraceMsg(long tms, const char *fmt, ...);
 	StjrVga &vga() { return _vga; }      // the guest-visible VGA register file
 	// calibration knob for the SB self-test answer (see StjrSb::resetDelay)
 	void    sbSetResetDelay(int d) { _sb.resetDelay = d < 0 ? 0 : d; }
@@ -213,6 +227,8 @@ public:
 private:
 	Stjr86Cpu *_cpu = nullptr;
 	std::string _root;
+	uint32_t _imgLin = 0;        // linear address of the loaded .EXE image (clobber watch)
+	uint32_t _imgSize = 0;       // its size in bytes
 	uint16_t _psp = 0x0192;      // current PSP segment (from the load)
 	uint16_t _env = 0x0188;      // environment segment
 	uint32_t _dta = 0x01920080;  // DTA as a DOSBox RealPt (packed seg:off, NOT linear)
@@ -228,6 +244,10 @@ private:
 	bool     _resync = false;
 	uint32_t _lastKey = 0;
 	uint64_t _resyncs = 0;
+	uint32_t _seekFailDiag = 0;   // STJR86_STALL: one-shot dump limit for failed seeks
+public:
+	uint32_t seekFailDiagCount() const { return _seekFailDiag; }
+private:
 	std::map<uint32_t, uint64_t> _vecHist;
 
 	// ---- EMS (LIM 4.0, ported from DOSBox src/ints/ems.cpp) --------------------
@@ -512,6 +532,12 @@ public:
 	int     sbAudioRate() const { return _dspDma.freq; }
 	int     sbDmaLeft() const { return (int)_dspDma.left; }
 	int     sbMode() const { return _dspDma.mode; }
+	// Pure accessors (no behaviour change) for driver diagnostics: the exact DMA
+	// linear address the SB engine reads samples from, plus the channel/page/addr.
+	int     sbDmaChan() const { return _dspDma.dmaChan; }
+	uint32_t sbDmaLin() const { return dmaLinear(_dspDma.dmaChan); }
+	uint8_t  sbDmaPage() const { return _dma.ch[_dspDma.dmaChan].page; }
+	uint16_t sbDmaAddr() const { return _dma.ch[_dspDma.dmaChan].currAddr; }
 	void    setSpeakerEnable(bool on) { _spk.enabled = on; }
 	int     spkFreq() const { return _spk.freq; }
 	bool    spkActive() const { return _spk.enabled && _spk.gate && _spk.freq > 0; }
