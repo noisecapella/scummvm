@@ -2535,56 +2535,16 @@ uint64_t Stjr86Kernel::callCount(int v) const { return _calls[v]; }
 void Stjr86Kernel::pushKey(uint16_t sc) { _kbd.pushKey((uint8_t)sc); }
 
 // ---------------------------------------------------------------------------
-// P6: Sound Blaster 16 (base 0x220) + MPU-401 (0x330) register model.
+// P6: Sound Blaster 16 (base 0x220) register model.
 // Every rule below is a line-for-line reading of DOSBox src/hardware/sblaster.cpp
-// (read_sb/write_sb, CTMIXER_Read/Write, DSP_DoReset/DSP_DoWrite) and
-// src/hardware/mpu401.cpp (MPU401_ReadStatus/ReadData) for the oracle's default
-// configuration: sbtype=sb16, sbbase=220, sbirq=7, sbdma=1, sbdma16=5, mpu401=smart.
+// (read_sb/write_sb, CTMIXER_Read/Write, DSP_DoReset/DSP_DoWrite) for the default
+// configuration: sbtype=sb16, sbbase=220, sbirq=7, sbdma=1, sbdma16=5.
 // Ports with no installed handler return 0xff and drop writes (iohandler.cpp
 // IO_ReadDefault -> IO_ReadBlocked), which is what the game's "MPU-401" accesses at
 // 0x228/0x229 hit: DOSBox installs the SB16 handlers for base+4..0xf *skipping* +8
-// and +9, and MPU401 itself lives at 0x330/0x331.
+// and +9.  The MPU-401 itself (0x330/0x331) is modelled in stjr86emu.cpp, which
+// intercepts those ports before forwarding anything here.
 // ---------------------------------------------------------------------------
-
-// --- MPU-401 stub when MIDI is disabled --------------------
-// The kernel itself answers 0x330/0x331 here.  It used to return a *constant*
-// 0xbf/0xfe, which BREAKS the game's MIDI probe: the probe writes 0xFF (reset)
-// to 0x331 and then polls status until an ACK (0xFE) is pending on the data
-// port.  The trace showed exactly 2^17 status reads and a
-// timeout - and immediately afterwards the game writes 0xD3 (speaker off),
-// resets the DSP and never touches SB16 again: the whole audio stack went down
-// with the MIDI probe (silent Interplay logo).  The glue MPU-401 in stjr86emu
-// queues ACKs after every command (DOSBox mpu401.cpp semantics) and the probe
-// passes there - so do the same here with no synth attached: every command
-// queues ACK 0xFE; data-port MIDI is swallowed.  The game then believes MIDI is
-// present (music inaudible) and proceeds to start its SB digital path.
-// Status semantics match the glue: 0x3f = reply queued (data readable), 0xbf = idle.
-static uint8_t s_mpuAckQ[16];
-static int s_mpuAckHead = 0, s_mpuAckTail = 0;
-
-static void mpuStubQueue(uint8_t b) {
-	int next = (s_mpuAckTail + 1) & 15;
-	if (next != s_mpuAckHead) { s_mpuAckQ[s_mpuAckTail] = b; s_mpuAckTail = next; }
-}
-static bool mpuStubEmpty() { return s_mpuAckHead == s_mpuAckTail; }
-static uint8_t mpuStubRead() {
-	if (s_mpuAckHead != s_mpuAckTail) {
-		uint8_t b = s_mpuAckQ[s_mpuAckHead];
-		s_mpuAckHead = (s_mpuAckHead + 1) & 15;
-		return b;
-	}
-	return 0xfe;                       // MSG_MPU_ACK when nothing queued
-}
-static void mpuStubCommand(uint8_t v) {
-	if (v == 0xff) s_mpuAckHead = s_mpuAckTail = 0;      // reset: clear queues
-	switch (v) {
-	case 0xac: mpuStubQueue(0xfe); mpuStubQueue(0x01); return;   // OEM revision
-	case 0xad: mpuStubQueue(0xfe); mpuStubQueue(0x00); return;   // firmware revision
-	case 0xaf: mpuStubQueue(0xfe); mpuStubQueue(100);  return;   // tempo
-	case 0xfe: return;                                          // clear buffers: no ACK
-	default:   mpuStubQueue(0xfe); return;                      // ACK everything else
-	}
-}
 
 // DSP_cmd_len_sb16[] from sblaster.cpp (input bytes per command)
 static const uint8_t sb16CmdLen[256] = {
@@ -3031,8 +2991,6 @@ uint8_t Stjr86Kernel::portReadRaw(uint16_t port) {
 		if (_vga.readHandler(port)) return _vga.read(port);
 		return 0xff;                       // no handler installed at this port
 	}
-	if (port == 0x331) return mpuStubEmpty() ? 0xbf : 0x3f;   // 0x3f = ACK/reply pending on data port
-	if (port == 0x330) return mpuStubRead();
 	return 0xff;                       // uninstalled port: IO_ReadBlocked returns ~0
 }
 
@@ -3128,8 +3086,6 @@ void Stjr86Kernel::portWrite(uint16_t port, uint8_t val) {
 		_vga.write(port, val);
 		return;
 	}
-	if (port == 0x331) { mpuStubCommand(val); return; }   // commands must queue ACKs (see above)
-	if (port == 0x330) return;                            // MIDI data bytes: swallow (no synth)
 	/* DMA controller (0x00-0x0f, 0x81-0x83) and PIC (0x20/0x21, 0xa0/0xa1) writes are
 	   accepted and ignored; reads return 0xff (DOSBox installs no handler the
 	   game relies on). */
