@@ -312,7 +312,7 @@ std::string Stjr86Kernel::canonName(const std::string &name) {
 // ---------------------------------------------------------------------------
 // ISO 9660 CD-ROM drive (D:) — a port of DOSBox src/dos/drive_iso.cpp (isoDrive)
 // plus src/dos/drives.cpp Set_Label() and src/dos/dos_mscdex.cpp GetVolumeName().
-// The oracle mounts it with `imgmount D /workspace/tmp/gogcap/STJR1.dat -t iso -fs iso`.
+// The CD image is mounted as D: (an ISO 9660 image, e.g. STJR1.dat).
 //
 // Everything the guest can observe is reproduced: PVD validation, the isoDirEntry
 // name munging (';' version, trailing dot, >8-char names, 12-char cap), the quirky
@@ -545,7 +545,7 @@ bool StjrIso::readBytes(uint32_t absPos, uint8_t *dst, uint32_t &n) {
 bool Stjr86Kernel::openIso() {
 	// Candidate D: images, in priority order:
 	//   1. explicit path passed by the caller (setIsoPath)
-	//   3. STJR1.dat (then STJR2.dat) located in the game root directory
+	//   2. STJR1.dat (then STJR2.dat) located in the game root directory
 	// The ISO 9660 image mounted as D: is the game CD-ROM (fed.vcc, data.vcc, ...).
 	std::vector<std::string> cand;
 	if (!_isoPath.empty()) cand.push_back(_isoPath);
@@ -583,8 +583,7 @@ bool Stjr86Kernel::openIso() {
 			}
 		}
 	}
-	// Legacy test-harness default (sandbox only).
-	return _iso.open("/workspace/tmp/gogcap/STJR1.dat");
+	return false;
 }
 
 uint8_t Stjr86Kernel::driveOf(const std::string &name) const {
@@ -968,12 +967,12 @@ bool Stjr86Kernel::freeMemory(uint16 segment) {
 // MZ EXE + LOADNGO path. Builds the MCB chain in RAM matching the layout DOS
 // produces on a stock PC-DOS boot (DOS-reserved MCB at 0x0117 / 0x012A, DOS-
 // dummy at 0x016F, free 4 at 0x0171, locked 16 at 0x0176), then allocates
-// env + PSP+load exactly as DOSBox does. The env block content matches the
-// reference snapshot (PATH=Z:\, COMSPEC=Z:\COMMAND.COM, BLASTER=A220 I7 D1 H5
-// T6) so INT 21h AH=4E/AH=2Ch/etc. reads from the env see the same bytes the
-// golden windows saw. The canonicalized name appended after the env strings
-// is what DOS_PSP::SetCommandTail/MakeEnv writes -- the path used to launch
-// the program (typically the GOG install path on a real user's machine).
+// env + PSP+load exactly as DOSBox does. The env block carries the DOS
+// environment COMMAND.COM would have set up (PATH=Z:\, COMSPEC=Z:\COMMAND.COM,
+// BLASTER=A220 I7 D1 H5 T6) -- the game reads BLASTER to find the Sound
+// Blaster, so these values are guest-visible state, not host configuration.
+// The canonicalized name appended after the env strings is what
+// DOS_PSP::MakeEnv writes: the guest path used to launch the program.
 //
 // After bootExe returns true, the CPU is at the program's first instruction.
 // Caller is responsible for installing interruptHook / portHook to route
@@ -983,6 +982,22 @@ bool Stjr86Kernel::bootExe(Stjr86Cpu *cpu, const std::string &exePath,
                            const std::string &cmdtail)
 {
 	_cpu = cpu;
+
+	// The guest current directory is the directory of the launched program
+	// (COMMAND.COM leaves the child in the directory it started from). Derive
+	// it from the canonical launch path rather than assuming a fixed install
+	// directory: "C:\TREK2\TREKJR.EXE" -> "/TREK2".
+	{
+		size_t slash = canonName.find_last_of('\\');
+		if (slash != std::string::npos) {
+			_cwd = canonName.substr(0, slash);
+			if (_cwd.size() >= 2 && _cwd[1] == ':') _cwd = _cwd.substr(2);
+			for (char &c : _cwd) if (c == '\\') c = '/';
+			if (_cwd.empty() || _cwd[0] != '/') _cwd = "/" + _cwd;
+		} else {
+			_cwd = "/";
+		}
+	}
 
 	// 1. Zero-fill low 640 KB so the MCB chain / PSP / image start clean.
 	//    (VGA A0000+ is handled by StjrVga; we don't touch it here.)

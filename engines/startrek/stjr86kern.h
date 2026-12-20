@@ -513,7 +513,7 @@ public:
 	StjrPit _pit;                   // 8253/8254 PIT: ctr0 timer IRQ0, ctr2 speaker gate (hardware/timer.cpp)
 	uint16_t _firstMCB = 0x0117;
 	uint16_t _memStrat = 0;
-	std::string _cwd = "/TREK2";
+	std::string _cwd = "/";   // set from canonName in bootExe()
 	std::set<uint16_t> _openHandles;
 	int _dateYear = 2026, _dateMonth = 1, _dateDay = 1;
 	int _timeH = 0, _timeM = 0, _timeS = 0, _timeHundredths = 0;

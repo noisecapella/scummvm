@@ -504,6 +504,9 @@ Common::Error Stjr86Emu::bootAndRun(const std::string &dataDir,
 	kern.init(&cpu, rootForC.c_str());
 	if (!isoPath.empty()) kern.setIsoPath(isoPath);
 
+	// Both accepted host layouts map the install dir to the same guest path
+	// (the kernel's C: root is the directory holding TREK2/), so the guest
+	// always sees the program launched from C:\TREK2.
 	const std::string canonName = "C:\\TREK2\\TREKJR.EXE";
 	if (!kern.bootExe(&cpu, exeStr, canonName)) {
 		debug("STJR86: bootExe failed for '%s' (lastUnknown=[%s])", exeStr.c_str(), kern.lastUnknown());
