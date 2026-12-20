@@ -127,7 +127,7 @@ public:
 	//   cmdtail = command tail string (max 127 chars, written at PSP+0x81)
 	bool bootExe(Stjr86Cpu *cpu, const std::string &exePath,
 	             const std::string &canonName,
-	             const std::string &cmdtail = "", bool debug = false);
+	             const std::string &cmdtail = "");
 	bool lastBootOk() const { return _lastBootOk; }
 	uint16_t psp() const { return _psp; }
 	uint16_t env() const { return _env; }
@@ -321,25 +321,17 @@ private:
 
 	// ---- INT 21h sub-functions ----
 	bool int21(Stjr86Cpu &cpu);
-	bool ioctl(Stjr86Cpu &cpu);
 	// INT 21h AH=4E (next=false) / AH=4F (next=true): DOSBox DOS_FindFirst +
 	// localDrive::FindNext. Returns false with _errlevel set (18 = no more files).
 	bool findFirst(Stjr86Cpu &cpu, bool next);
 	std::string canonName(const std::string &name);   // DOSBox DOS_MakeName
 
 	// ---- other vectors ----
-	bool int20(Stjr86Cpu &cpu);
 	bool int10(Stjr86Cpu &cpu);
 	void vgaSetMode13(bool clearmem);
 	void vgaSetModeGeneric(uint16_t mode, bool clearmem);
 	bool int33(Stjr86Cpu &cpu);
-	bool int1a(Stjr86Cpu &cpu);
 	bool int15(Stjr86Cpu &cpu);
-	bool int11(Stjr86Cpu &cpu);
-	bool int12(Stjr86Cpu &cpu);
-	bool int13(Stjr86Cpu &cpu);
-	bool int17(Stjr86Cpu &cpu);
-	bool int2f(Stjr86Cpu &cpu);
 
 	struct FindEnt { std::string shortname, orgname; bool isDir; };
 	std::vector<FindEnt> _findList;   // directory listing of the running search

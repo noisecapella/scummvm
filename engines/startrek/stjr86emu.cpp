@@ -476,7 +476,7 @@ struct StjrMidiFeed {
 	}
 };
 
-Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
+Common::Error Stjr86Emu::bootAndRun(const std::string &dataDir,
                                        const std::string &isoPath) {
 	// Locate TREKJR.EXE. The user may have added either the game root directory
 	// (the "Star Trek: Judgment Rites" folder that holds the TREK2 install plus the
@@ -512,7 +512,7 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 	if (!isoPath.empty()) kern.setIsoPath(isoPath);
 
 	const std::string canonName = "C:\\TREK2\\TREKJR.EXE";
-	if (!kern.bootExe(&cpu, exeStr, canonName, "", false)) {
+	if (!kern.bootExe(&cpu, exeStr, canonName)) {
 		debug("STJR86: bootExe failed for '%s' (lastUnknown=[%s])", exeStr.c_str(), kern.lastUnknown());
 		return Common::kPathNotFile;
 	}

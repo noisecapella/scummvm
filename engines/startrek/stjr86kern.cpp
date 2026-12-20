@@ -1,12 +1,25 @@
 // stjr86kern.cpp — DOSBox-semantics DOS kernel (see stjr86kern.h).
 // Every function mirrors DOSBox 0.74-3 (src/dos/dos.cpp, dos_memory.cpp,
 // dos_files.cpp, dos_ioctl.cpp).  DOSBox is the oracle for this project.
+#define FORBIDDEN_SYMBOL_EXCEPTION_FILE
+#define FORBIDDEN_SYMBOL_EXCEPTION_fprintf
+#define FORBIDDEN_SYMBOL_EXCEPTION_stderr
+#define FORBIDDEN_SYMBOL_EXCEPTION_fopen
+#define FORBIDDEN_SYMBOL_EXCEPTION_fclose
+#define FORBIDDEN_SYMBOL_EXCEPTION_fread
+#define FORBIDDEN_SYMBOL_EXCEPTION_fwrite
+#define FORBIDDEN_SYMBOL_EXCEPTION_fseek
+#define FORBIDDEN_SYMBOL_EXCEPTION_ftell
+#define FORBIDDEN_SYMBOL_EXCEPTION_strcpy
+#define FORBIDDEN_SYMBOL_EXCEPTION_strcasecmp
+#define FORBIDDEN_SYMBOL_EXCEPTION_strncasecmp
+#define FORBIDDEN_SYMBOL_EXCEPTION_localtime
+
 #include "stjr86kern.h"
 #include "stjr86kbd.h"
 #include <cstring>
 #include <cstdlib>
 #include <cstdio>
-#include <cstdarg>
 #include <cctype>
 #include <ctime>
 #include <sys/stat.h>
@@ -15,19 +28,10 @@
 #include <strings.h>
 #include <algorithm>
 
+#include "common/debug.h"  // after C headers: forbidden.h macros poison <ctime>
+
 
 namespace Startrek {
-
-// Debug prints, gated on STJR_DEBUG (single getenv, cached).
-static bool stjrDebugEnabled() {
-	static bool cached = getenv("STJR_DEBUG") != nullptr;
-	return cached;
-}
-static void debug(const char *fmt, ...) {
-	if (!stjrDebugEnabled()) return;
-	va_list ap; va_start(ap, fmt); vfprintf(stderr, fmt, ap); fprintf(stderr, "\n"); va_end(ap);
-}
-
 
 // DOSBox include/dos_inc.h:74: enum { MCB_FREE=0x0000, MCB_DOS=0x0008 }  (owner 0 == free block)
 static const uint16 MCB_FREE = 0x0000, MCB_DOS = 0x0008;
@@ -48,7 +52,7 @@ void Stjr86Kernel::init(Stjr86Cpu *cpu, const char *rootDir) {
 	// Default DOS CWD is "\TREK2" (the GOG install layout).
 	// D: is the game CD: the oracle runs `imgmount D .../STJR1.dat -t iso -fs iso`
 	if (!openIso())
-		debug("[iso] D: not mounted");
+		debug(1, "[iso] D: not mounted");
 	// DOSBox run_internal(): dos.dta(RealMake(newpsp.GetSegment(), 0x80))
 	_dta = ((uint32_t)_psp << 16) | 0x80;   // packed seg:off, exactly as dos.dta
 	// SFT entries 0..2 are the console devices (info 0x80D3); DOSBox leaves 3+ free,
@@ -631,7 +635,7 @@ bool Stjr86Kernel::findFirstIso(Stjr86Cpu &cpu, const std::string &dir, uint32_t
 	uint8_t sattr = cpu.readMem8(dta + 12);
 	char pat[13];
 	dtaGetPattern(cpu, dta, pat);
-	debug("[isofindfirst] dir=[%s] pat=[%s] attr=%02X label=[%s]\n",
+	debug(1, "[isofindfirst] dir=[%s] pat=[%s] attr=%02X label=[%s]\n",
 	                                  dir.c_str(), pat, sattr, _iso.label());
 	if (sattr == 0x08) {                       // DOS_ATTR_VOLUME: only the disc label
 		if (_iso.label()[0]) { dtaSetResult(cpu, dta, _iso.label(), 0, 0, 0, 0x08); return true; }
@@ -664,7 +668,7 @@ bool Stjr86Kernel::findNextIso(Stjr86Cpu &cpu, uint32_t dta) {
 		dtaSetResult(cpu, dta, findName.c_str(), de.dataLengthL,
 		             isoPackDate(1900 + de.dateYear, de.dateMonth, de.dateDay),
 		             isoPackTime(de.timeHour, de.timeMin, de.timeSec), findAttr);
-		debug("[isofind] [%s] size=%u attr=%02X\n",
+		debug(1, "[isofind] [%s] size=%u attr=%02X\n",
 		                                  findName.c_str(), de.dataLengthL, findAttr);
 		return true;
 	}
@@ -698,7 +702,7 @@ bool Stjr86Kernel::isoOpenFile(const std::string &name, uint16_t flags, uint16_t
 	_handle[h] = slot;
 	*handle = (uint16_t)h;
 	pspSetFileHandle((uint8_t)h, (uint8_t)slot);
-	debug("[isoopen] h=%d slot=%d name=[%s] pos=%u size=%u\n",
+	debug(1, "[isoopen] h=%d slot=%d name=[%s] pos=%u size=%u\n",
 	                                  h, slot, name.c_str(), pos, size);
 	return true;
 }
@@ -728,7 +732,7 @@ bool Stjr86Kernel::findFirst(Stjr86Cpu &cpu, bool next) {
 		std::string pattern = (last == std::string::npos) ? full : full.substr(last + 1);
 
 		// DOS_DTA::SetupSearch(drive, attr, pattern)
-		debug("[findfirst] dta=%04X:%04X name=[%s] full=[%s] dir=[%s] pat=[%s] drv=%u attr=%02X\n",
+		debug(1, "[findfirst] dta=%04X:%04X name=[%s] full=[%s] dir=[%s] pat=[%s] drv=%u attr=%02X\n",
 		                                  (uint16_t)(_dta >> 16), (uint16_t)_dta, name.c_str(), full.c_str(), dir.c_str(), pattern.c_str(), drv0, cpu.r.cx & 0x1f);
 		// DOS_DTA::SetupSearch
 		cpu.writeMem8(dta + 0, drv0);                                // sdrive: C: == 2 (A:=0, B:=1, ...)
@@ -815,7 +819,7 @@ bool Stjr86Kernel::findFirst(Stjr86Cpu &cpu, bool next) {
 		cpu.writeMem8(dta + 24, (uint8_t)(date & 0xFF));  cpu.writeMem8(dta + 25, (uint8_t)(date >> 8));
 		for (int i = 0; i < 4; i++) cpu.writeMem8(dta + 26 + i, (uint8_t)((size >> (8 * i)) & 0xFF));
 		_findPos++;
-		debug("[find] next: [%s] size=%u attr=%02X\n", e.shortname.c_str(), size, findAttr);
+		debug(1, "[find] next: [%s] size=%u attr=%02X\n", e.shortname.c_str(), size, findAttr);
 		return true;
 	}
 	setErr(ERR_NO_MORE_FILES);
@@ -976,23 +980,23 @@ bool Stjr86Kernel::freeMemory(uint16 segment) {
 // INT 21h / INT 10h / etc. through the kernel.
 bool Stjr86Kernel::bootExe(Stjr86Cpu *cpu, const std::string &exePath,
                            const std::string &canonName,
-                           const std::string &cmdtail, bool dbg)
+                           const std::string &cmdtail)
 {
 	_cpu = cpu;
 
 	// 1. Zero-fill low 640 KB so the MCB chain / PSP / image start clean.
 	//    (VGA A0000+ is handled by StjrVga; we don't touch it here.)
-	if (dbg) fprintf(stderr, "[boot] zero-filling low 640 KB\n");
+	debug(1, "[boot] zero-filling low 640 KB\n");
 	for (uint32_t a = 0; a < 0xA0000; a++) wr8(a, 0);
 
 	// 2. Read 64-byte MZ header. Validate 'MZ' signature.
-	if (dbg) fprintf(stderr, "[boot] fopen(%s)\n", exePath.c_str());
+	debug(1, "[boot] fopen(%s)\n", exePath.c_str());
 	FILE *f = fopen(exePath.c_str(), "rb");
 	if (!f) { setErr(ERR_FILE_NOT_FOUND); return false; }
 	uint8_t hdr[64];
-	if (fread(hdr, 1, 64, f) != 64) { if (dbg) fprintf(stderr, "[boot] MZ header short read\n"); fclose(f); setErr(ERR_FORMAT_INVALID); return false; }
+	if (fread(hdr, 1, 64, f) != 64) { debug(1, "[boot] MZ header short read\n"); fclose(f); setErr(ERR_FORMAT_INVALID); return false; }
 	auto rd16le = [](const uint8_t *p) -> uint16_t { return (uint16_t)(p[0] | (p[1] << 8)); };
-	if (hdr[0] != 'M' || hdr[1] != 'Z') { if (dbg) fprintf(stderr, "[boot] not MZ signature: %02X %02X\n", hdr[0], hdr[1]); fclose(f); setErr(ERR_FORMAT_INVALID); return false; }
+	if (hdr[0] != 'M' || hdr[1] != 'Z') { debug(1, "[boot] not MZ signature: %02X %02X\n", hdr[0], hdr[1]); fclose(f); setErr(ERR_FORMAT_INVALID); return false; }
 	// DOSBox EXE_Header layout (dos_inc.h, Bit16u fields at byte offsets):
 	//   0 signature, 2 bytes_in_last_page, 4 blocks_in_file (pages), 6 relocated_items,
 	//   8 size_of_header (paragraphs), 10 min_memory_size, 12 max_memory_size,
@@ -1010,7 +1014,7 @@ bool Stjr86Kernel::bootExe(Stjr86Cpu *cpu, const std::string &exePath,
 	uint16_t head_initCS      = rd16le(hdr + 22);   // initCS at byte 22
 	uint16_t head_reloctable  = rd16le(hdr + 24);
 	(void)head_lastSize;
-	if (dbg) fprintf(stderr, "[boot] MZ OK hdr=%u pages=%u relocs=%u min=%u max=%u sp=%04X ip=%04X ss=%04X cs=%04X\n",
+	debug(1, "[boot] MZ OK hdr=%u pages=%u relocs=%u min=%u max=%u sp=%04X ip=%04X ss=%04X cs=%04X\n",
 	                 head_headersize, head_pages, head_relocs, head_minmemory, head_maxmemory,
 	                 head_initSP, head_initIP, head_initSS, head_initCS);
 
@@ -1165,7 +1169,7 @@ bool Stjr86Kernel::bootExe(Stjr86Cpu *cpu, const std::string &exePath,
 	uint16_t loadseg = (uint16_t)(_psp + 16);
 	_imgLin = (uint32_t)loadseg << 4;
 	_imgSize = imagesize;
-	if (dbg) fprintf(stderr, "[boot] loading image at %04X (size %u)\n", loadseg, imagesize);
+	debug(1, "[boot] loading image at %04X (size %u)\n", loadseg, imagesize);
 	fseek(f, headersize, SEEK_SET);
 	uint32_t remaining = imagesize;
 	uint32_t lin = (uint32_t)loadseg << 4;
@@ -1222,7 +1226,7 @@ bool Stjr86Kernel::bootExe(Stjr86Cpu *cpu, const std::string &exePath,
 	cpu->setFlag(Stjr86Cpu::fDF, false);
 	cpu->setFlag(Stjr86Cpu::fIF, true);
 
-	if (dbg) fprintf(stderr, "[boot] OK: CS=%04X:%04X DS=ES=%04X SS:SP=%04X:%04X "
+	debug(1, "[boot] OK: CS=%04X:%04X DS=ES=%04X SS:SP=%04X:%04X "
 	                         "PSP=%04X ENV=%04X LOAD=%04X image=%u\n",
 	                 cs, ip, _psp, ss, sp, _psp, _env, loadseg, imagesize);
 	return true;
@@ -1271,7 +1275,7 @@ bool Stjr86Kernel::openFile(const std::string &name, uint16_t flags, uint16_t *h
 	*handle = (uint16_t)h;
 	// DOS_PSP::SetFileHandle: DOSBox keeps the job file table inside the guest PSP.
 	pspSetFileHandle((uint8_t)h, (uint8_t)slot);
-	debug("[open] h=%d slot=%d name=[%s] host=[%s] size=%u\n",
+	debug(1, "[open] h=%d slot=%d name=[%s] host=[%s] size=%u\n",
 	                                  h, slot, name.c_str(), host.c_str(), _sft[slot].size);
 	return true;
 }
@@ -1327,7 +1331,7 @@ bool Stjr86Kernel::createFile(const std::string &name, uint16_t attr, uint16_t *
 	_sft[slot].attr = (uint16_t)(attr & 0x1f);
 	_handle[h] = slot;
 	pspSetFileHandle((uint8_t)h, (uint8_t)slot);
-	debug("[create] h=%d slot=%d name=[%s] host=[%s]\n",
+	debug(1, "[create] h=%d slot=%d name=[%s] host=[%s]\n",
 	                                  h, slot, name.c_str(), host.c_str());
 	return true;
 }
@@ -1367,7 +1371,7 @@ bool Stjr86Kernel::readFile(uint16_t h, uint32_t buf, uint16_t *count) {
 
 bool Stjr86Kernel::writeFile(uint16_t h, uint32_t buf, uint16_t *count) {
 	int s = handleOf(h);
-	debug("[write] h=%u s=%d used=%d iso=%d\n", (unsigned)h, s,
+	debug(1, "[write] h=%u s=%d used=%d iso=%d\n", (unsigned)h, s,
 	                                  (s >= 0 && s < 32 && _sft[s].used) ? 1 : 0, (s >= 0 && s < 32) ? (_sft[s].iso ? 1 : 0) : -1);
 	if (s < 0 || !_sft[s].used) { setErr(ERR_INVALID_HANDLE); return false; }
 	if (_sft[s].iso) {          // isoFile::Write() always fails; DOS_WriteFile leaves *amount alone
@@ -1533,7 +1537,7 @@ bool Stjr86Kernel::int21(Stjr86Cpu &cpu) {
 	}
 	case 0x42: {	// Seek -- DOSBox: Bit32u pos = (reg_cx<<16) + reg_dx
 		int32_t pos = (int32_t)((((uint32_t)r.cx << 16) | (uint32_t)r.dx));
-		debug("[seek] h=%d pos=%d kind=%d\n", r.bx, pos, cpu.al());
+		debug(1, "[seek] h=%d pos=%d kind=%d\n", r.bx, pos, cpu.al());
 		uint32_t np = 0;
 		if (seekFile(r.bx, &pos, cpu.al(), &np)) {
 			r.ax = (uint16_t)(np & 0xFFFF); r.dx = (uint16_t)(np >> 16); setCF(false);
@@ -1605,10 +1609,10 @@ bool Stjr86Kernel::int21(Stjr86Cpu &cpu) {
 	case 0x59: r.ax = _errlevel; r.bx = 0; r.cx = 0; r.dx = 0; return true;
 	case 0x4D: cpu.setAl(_errlevel); setCF(_errlevel != 0); return true;
 	case 0x4C:
-		debug("[INT 21h AH=4C] at CS:IP=%04X:%04X al=%02X\n", _cpu->r.cs, (uint16_t)_cpu->ip, cpu.al());
+		debug(1, "[INT 21h AH=4C] at CS:IP=%04X:%04X al=%02X\n", _cpu->r.cs, (uint16_t)_cpu->ip, cpu.al());
 		_exitCode = cpu.al(); _terminated = true; cpu.halted = true; return true;    // Terminate
 	case 0x20:
-		debug("[INT 21h AH=20] at CS:IP=%04X:%04X\n", _cpu->r.cs, (uint16_t)_cpu->ip);
+		debug(1, "[INT 21h AH=20] at CS:IP=%04X:%04X\n", _cpu->r.cs, (uint16_t)_cpu->ip);
 		_exitCode = 0; _terminated = true; cpu.halted = true; return true;
 	default:
 		snprintf(_lastUnknown, sizeof _lastUnknown, "INT21 AH=%02X", ah);
@@ -1972,7 +1976,7 @@ bool Stjr86Kernel::int10(Stjr86Cpu &cpu) {
 		uint16_t mode = (uint8_t)(r.ax & 0xFF);
 		bool clearmem = true;
 		if (mode & 0x80) { clearmem = false; mode -= 0x80; }   // AL bit 7: keep memory
-		debug("[int10-mode] AL=%02X clearmem=%d\n", (int)mode, (int)clearmem);
+		debug(1, "[int10-mode] AL=%02X clearmem=%d\n", (int)mode, (int)clearmem);
 		if (mode == 0x13) { vgaSetMode13(clearmem); return true; }
 		if (mode <= 0x13) { vgaSetModeGeneric(mode, clearmem); return true; }
 		return false;                                      // SVGA modes (>0x13) unsupported
@@ -2147,7 +2151,7 @@ bool Stjr86Kernel::interrupt(int vec, Stjr86Cpu &cpu) {
 	_vecHist[_lastKey]++;
 	if (vec == 0x20) {
 		_exitCode = 0; _terminated = true; cpu.halted = true;
-		debug("[INT 20h] at CS:IP=%04X:%04X\n", cpu.r.cs, (uint16_t)cpu.ip);
+		debug(1, "[INT 20h] at CS:IP=%04X:%04X\n", cpu.r.cs, (uint16_t)cpu.ip);
 		return true;
 	}
 	if (modelled(vec, ah)) {
@@ -2159,7 +2163,7 @@ bool Stjr86Kernel::interrupt(int vec, Stjr86Cpu &cpu) {
 		     : (vec == 0x15) ? int15(cpu) : false;
 		dosExit(cpu);
 		if (!h) { _resync = true; _resyncs++; }   // e.g. an INT 21h AH we fall through on
-		debug("[svc] @%llu INT %02X AH=%02X -> AX=%04X BX=%04X DX=%04X CF=%d %s\n",
+		debug(1, "[svc] @%llu INT %02X AH=%02X -> AX=%04X BX=%04X DX=%04X CF=%d %s\n",
 			        (unsigned long long)cpu.traceSeq, vec, ah, cpu.r.ax, cpu.r.bx, cpu.r.dx,
 			        (int)(cpu.flags & 1), h ? "" : "(UNHANDLED)");
 		return true;
@@ -2732,7 +2736,7 @@ void Stjr86Kernel::sbDmaStart(int dmaMode, uint32_t length, bool autoinit, bool 
 	_dspDma.fracAcc = 0;
 	// Clear DMA mask so we can read from the channel.
 	dmaClearMask(_dspDma.dmaChan);
-	debug(
+	debug(1, 
 	    "[sb-dma-start] mode=%d len=%u auto=%d stereo=%d sign=%d freq=%d rate=%d\n",
 	    dmaMode, length, (int)autoinit, (int)stereo, (int)sign, _dspDma.freq, _dspDma.rate);
 }
@@ -2784,7 +2788,7 @@ void Stjr86Kernel::sbAudioDrain(uint64_t hostMs) {
 			_dspDma.mode = 0;     // MODE_NONE
 			_dspDma.dmaMode = 0;
 		}
-		debug("[sb-dma-done] IRQ7 raised (left=0, auto=%d)\n", (int)_dspDma.autoinit);
+		debug(1, "[sb-dma-done] IRQ7 raised (left=0, auto=%d)\n", (int)_dspDma.autoinit);
 	}
 }
 
@@ -2851,16 +2855,16 @@ void Stjr86Kernel::sbDspDoCommand(uint8_t cmd, const uint8_t *args, int nargs) {
 		break;
 	case 0x40:                                    // Set Timeconstant
 		_dspDma.freq = 1000000 / (256 - args[0]);
-		debug("[sb-freq] cmd=0x40 tc=%u freq=%d\n", args[0], _dspDma.freq);
+		debug(1, "[sb-freq] cmd=0x40 tc=%u freq=%d\n", args[0], _dspDma.freq);
 		if (_dspDma.mode != 0 && _dspDma.autoinit) sbDmaStart(_dspDma.dmaMode, _dspDma.total, _dspDma.autoinit, _dspDma.stereo, _dspDma.sign);
 		break;
 	case 0x41: case 0x42:                         // Set output/input sample rate (SB16)
 		_dspDma.freq = (args[0] << 8) | args[1];
-		debug("[sb-freq] cmd=0x%02X freq=%d\n", cmd, _dspDma.freq);
+		debug(1, "[sb-freq] cmd=0x%02X freq=%d\n", cmd, _dspDma.freq);
 		break;
 	case 0x48:                                    // Set DMA block size (SB16)
 		_dspDma.total = 1 + args[0] + (args[1] << 8);
-		debug("[sb-blocksize] total=%u\n", _dspDma.total);
+		debug(1, "[sb-blocksize] total=%u\n", _dspDma.total);
 		break;
 	case 0x74: case 0x76: case 0x16:              // ADPCM (we don't decode; just consume bytes)
 		sbDmaStart(2, 1 + args[0] + (args[1] << 8), false, false, false);
@@ -2917,7 +2921,7 @@ void Stjr86Kernel::sbDspDoWrite(uint8_t val) {
 		_sb.cmdLen = sb16CmdLen[val];
 		_sb.inPos = 0;
 		if (!_sb.cmdLen) {
-			debug("[dsp-cmd] %02X (no args)\n", val);
+			debug(1, "[dsp-cmd] %02X (no args)\n", val);
 			_sb.cmds++; _sb.dspCmd = 0; _sb.inPos = 0;
 			sbDspDoCommand(val, _sb.inData, 0);
 		}
@@ -2925,7 +2929,7 @@ void Stjr86Kernel::sbDspDoWrite(uint8_t val) {
 		if (_sb.inPos < 8) _sb.inData[_sb.inPos] = val;
 		_sb.inPos++;
 		if (_sb.inPos >= _sb.cmdLen) {
-			debug("[dsp-cmd] %02X args=[%02X %02X %02X]\n",
+			debug(1, "[dsp-cmd] %02X args=[%02X %02X %02X]\n",
 			    _sb.dspCmd, _sb.inData[0], _sb.inData[1], _sb.inData[2]);
 			uint8_t c = _sb.dspCmd;
 			_sb.cmds++; _sb.dspCmd = 0; _sb.cmdLen = 0;

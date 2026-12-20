@@ -36,10 +36,6 @@ static const PlainGameDescriptor starTrekGames[] = {
 };
 
 static const DebugChannelDef debugFlagList[] = {
-	{StarTrek::kDebugSound, "sound", "Sound"},
-	{StarTrek::kDebugGraphics, "graphics", "Graphics"},
-	{StarTrek::kDebugSavegame, "savegame", "Savegames"},
-	{StarTrek::kDebugSpace, "space", "Space and Pseudo-3D"},
 	{StarTrek::kDebugGeneral, "general", "General"},
 	DEBUG_CHANNEL_END
 };

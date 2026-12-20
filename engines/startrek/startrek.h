@@ -44,14 +44,9 @@
 
 namespace StarTrek {
 
-// Debug channels referenced by detection.cpp's debugFlagList.  Keep the values
-// stable: they are surfaced to the user via the detection plugin's debug list.
+// Debug channels referenced by detection.cpp's debugFlagList.
 enum kDebugLevels {
-	kDebugSound = 1,
-	kDebugGraphics,
-	kDebugSavegame,
-	kDebugSpace,
-	kDebugGeneral,
+	kDebugGeneral = 1,
 };
 
 class StarTrekEngine : public ::Engine {
