@@ -166,15 +166,8 @@ static uint8_t lookupRomStubVec(uint16_t ip, Stjr86Cpu &cpu) {
 	return 0xFF;   // not found
 }
 
-// DOSBox's INT8_Handler work that the F000 stub does on top of the trap.
-static void romTimerTick(Stjr86Cpu &cpu) {
-	uint32_t t = cpu.readMem32(0x46C) + 1;
-	cpu.writeMem32(0x46C, t);
-	uint8_t mv = cpu.readMem8(0x48C);
-	if (mv) cpu.writeMem8(0x48C, (uint8_t)(mv - 1));
-	cpu.writeMem8(0x48E, cpu.readMem8(0x48E) & 0xF0);
-}
-
+// DOSBox's INT8_Handler work that the F000 stub does on top of the trap is
+// Stjr86Kernel::romTimerTick() (shared with the interrupt dispatch).
 // DOSBox's CB_IRQ1 work that the F000 stub does on top of the trap: read the
 // 8042 output buffer (port 0x60) and run the BIOS keyboard translation (BDA
 // ring + shift flags).  Same path the kernel uses for the IVT vec 9 case
@@ -314,7 +307,7 @@ static int runSlice(Stjr86Cpu &cpu, Stjr86Kernel &kern, double frameStartMs,
 			uint16_t ip = (uint16_t)cpu.ip;
 			uint8_t vec = lookupRomStubVec(ip, cpu);
 			if (vec != 0xFF) {
-				if (vec == 0x08) romTimerTick(cpu);
+				if (vec == 0x08) kern.romTimerTick();
 				else if (vec == 0x09) romKbdIrq1(cpu, kern);
 				// DOSBox's CB_IRQ*/default-handler raw callbacks at F000:xxxx always
 				// end in IRET (CORE_IRQRET), popping IP, CS and FLAGS (6 bytes) - even

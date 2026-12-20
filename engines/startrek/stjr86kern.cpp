@@ -1089,10 +1089,7 @@ bool Stjr86Kernel::bootExe(Stjr86Cpu *cpu, const std::string &exePath,
 	// keyboard ring head/tail/flags are 0 -- the BIOS INT 09 trampoline then
 	// can't add keys.  Re-run kbd.reset() to restore the BIOS defaults (head=
 	// tail=start=0x1e, end=0x3e, flags3=0x10 (enhanced), leds=0x10).  This is
-	// needed for live keyboard input (M4); golden replay is unaffected because
-	// the r7/r6 windows begin at a RAM snapshot whose BDA already has these
-	// values, and boot3 verifies r4 boot replay (which begins with a fresh
-	// snapshot too).
+	// needed for live keyboard input.
 	_kbd.attach(_cpu);
 	_kbd.reset();
 
@@ -1616,12 +1613,14 @@ bool Stjr86Kernel::int21(Stjr86Cpu &cpu) {
 		_exitCode = 0; _terminated = true; cpu.halted = true; return true;
 	default:
 		snprintf(_lastUnknown, sizeof _lastUnknown, "INT21 AH=%02X", ah);
-		return false;           // not modelled -> the driver re-syncs from the oracle
+		return false;           // not modelled -> dispatch completes the IRET
 	}
 }
 
-// Which platform calls this kernel actually computes (everything else is served by
-// re-playing the oracle's post-service CPU state).
+// Which platform calls this kernel actually computes; anything else falls through
+// to the guest handler (a no-op stub) via the dispatch.  The handlers for
+// modelled vectors return false for sub-functions they do not implement, and
+// the dispatch still completes the IRET.
 // The DOSBox F000 BIOS timer handler (INT 08h) is reached through the callback
 // trampoline; its own instructions live above the traced CS window, so the core never
 // sees them.  What it leaves behind in guest RAM is captured in the write log: every
@@ -1635,6 +1634,10 @@ void Stjr86Kernel::romTimerTick() {
 	if (t >= 1573040u) { t = 0; wr8(0x470, 1); }
 	wr32(0x46C, t);
 	wr8(0x43F, 0);
+	// Diskette motor timer countdown + drive-select state (DOSBox INT8_Handler).
+	uint8_t mv = rd8(0x48C);
+	if (mv) wr8(0x48C, (uint8_t)(mv - 1));
+	wr8(0x48E, rd8(0x48E) & 0xF0);
 }
 
 // ---------------------------------------------------------------- mouse INT 33h
@@ -1893,7 +1896,7 @@ bool Stjr86Kernel::int33(Stjr86Cpu &cpu) {
 		r.ax = (uint16_t)_mMinX; r.bx = (uint16_t)_mMinY;
 		r.cx = (uint16_t)_mMaxX; r.dx = (uint16_t)_mMaxY;
 		return true;
-	default:	// 0x0d/0x0e/0x12/0x15/0x16/0x17/... -> driver resync
+	default:	// 0x0d/0x0e/0x12/0x15/0x16/0x17/... not modelled: IRET with state untouched
 		return false;
 	}
 }
@@ -1905,8 +1908,8 @@ bool Stjr86Kernel::int33(Stjr86Cpu &cpu) {
 // well-defined trail in the BIOS data area, the IVT and the video memory window -
 // that trail is what the guest can read back, and it is reproduced here.
 //
-// Only VGA mode 0x13 (320x200x8, the mode STJR uses) is modelled; anything else
-// asks for a driver resync.  The field values come from DOSBox's ModeList_VGA entry
+// Only VGA mode 0x13 (320x200x8, the mode STJR uses) is modelled; other modes
+// are left unmodelled (the dispatch completes the IRET).  The field values come from DOSBox's ModeList_VGA entry
 // for 0x13 (twidth 0x28, plength 0x2000, theight 25 rows -> 0x18, cheight 8) and
 // from FinishSetMode(); the sequence was verified against the captured write log of
 // a real mode set (seq 4201619 of window r6):
@@ -2088,8 +2091,8 @@ bool Stjr86Kernel::int16(Stjr86Cpu &cpu) {
 
 bool Stjr86Kernel::modelled(int vec, uint8_t ah) {
 	switch (vec) {
-	case 0x67: return true;          // EMS; emsInterrupt() asks for a resync on unknown AH
-	case 0x33: return true;          // mouse; int33() asks for a resync on unknown AX
+	case 0x67: return true;          // EMS; emsInterrupt() returns false on unknown AH
+	case 0x33: return true;          // mouse; int33() returns false on unknown AX
 	case 0x10: return true;            // INT 10h: AH=00 mode, AH=10 palette (DAC), AH=01-03 cursor, AH=0F/1A/11/12 stubs
 	case 0x16: return true;          // INT 16h (BIOS keyboard: AH=00/01/02/03/05/10/11/12/55)
 	case 0x15: return ah == 0x4f;     // INT 15h AH=4Fh (keyboard status, called by the ROM INT 09 trampoline)
@@ -2108,11 +2111,6 @@ bool Stjr86Kernel::modelled(int vec, uint8_t ah) {
 	}
 }
 
-uint64_t Stjr86Kernel::vecCount(int vec, uint8_t ah) const {
-	std::map<uint32_t, uint64_t>::const_iterator it = _vecHist.find((uint32_t)vec | ((uint32_t)ah << 8));
-	return it == _vecHist.end() ? 0 : it->second;
-}
-
 // ------------------------------------------------------------------ dispatch
 bool Stjr86Kernel::interrupt(int vec, Stjr86Cpu &cpu) {
 	// Hardware interrupt vectors (IRQ0-7 = INT 08-0F, the redirected 70-77) are
@@ -2126,9 +2124,8 @@ bool Stjr86Kernel::interrupt(int vec, Stjr86Cpu &cpu) {
 		// callback trampoline and runs a host-side handler, so the only guest-visible
 		// effect is "push a frame, return from the callback" - the trampoline's own
 		// instructions live above the traced CS window and never appear in the record
-		// stream.  Completing the return keeps the stream in step; no resync needed
-		// (verified over window r6: 3 such interrupts, zero register divergence).
-		_irqCallbacks++;
+		// stream.  Completing the return is all the guest can observe (the
+		// trampoline itself changes no registers the guest can see).
 		if (vec == 0x08) romTimerTick();
 		else if (vec == 0x09) {
 			// DOSBox CB_IRQ1 pseudocode: push ax; in al, 0x60; mov ah, 0x4f; stc; int 15;
@@ -2147,8 +2144,6 @@ bool Stjr86Kernel::interrupt(int vec, Stjr86Cpu &cpu) {
 	if (cpu.ivtSegment(vec) < 0xC000) return false;
 	_calls[vec]++;
 	uint8_t ah = cpu.ah();
-	_lastKey = (uint32_t)vec | ((uint32_t)ah << 8);
-	_vecHist[_lastKey]++;
 	if (vec == 0x20) {
 		_exitCode = 0; _terminated = true; cpu.halted = true;
 		debug(1, "[INT 20h] at CS:IP=%04X:%04X\n", cpu.r.cs, (uint16_t)cpu.ip);
@@ -2162,19 +2157,18 @@ bool Stjr86Kernel::interrupt(int vec, Stjr86Cpu &cpu) {
 		     : (vec == 0x16) ? int16(cpu)
 		     : (vec == 0x15) ? int15(cpu) : false;
 		dosExit(cpu);
-		if (!h) { _resync = true; _resyncs++; }   // e.g. an INT 21h AH we fall through on
 		debug(1, "[svc] @%llu INT %02X AH=%02X -> AX=%04X BX=%04X DX=%04X CF=%d %s\n",
 			        (unsigned long long)cpu.traceSeq, vec, ah, cpu.r.ax, cpu.r.bx, cpu.r.dx,
 			        (int)(cpu.flags & 1), h ? "" : "(UNHANDLED)");
 		return true;
 	}
-	// Not modelled: DOSBox executes this as a C++ callback, so the guest-visible
-	// instruction stream is just the INT and its return.  Complete the return and
-	// let the driver pull the post-service state from the oracle.
+	// Not modelled: fall through to the guest handler at the IVT target (the
+	// F000 stubs are no-op IRETs via the emu's stub intercept), leaving the
+	// guest state untouched rather than fabricating a service result.
 	snprintf(_lastUnknown, sizeof _lastUnknown, "INT %02Xh AH=%02X", vec, ah);
-	dosExit(cpu);
-	_resync = true; _resyncs++;
-	return true;
+	debug(1, "[svc] @%llu INT %02X AH=%02X (UNMODELLED, guest handler)\n",
+	        (unsigned long long)cpu.traceSeq, vec, ah);
+	return false;
 }
 
 // ---- EMS (INT 67h / EMMXXXX0): ported from DOSBox src/ints/ems.cpp ----------
@@ -2417,8 +2411,8 @@ bool Stjr86Kernel::emmOpenDevice(const std::string &name, uint16_t *handle) {
 	return true;
 }
 
-// Returns false (with _resync set) for EMS functions we have not ported yet; the
-// dispatch still performs the IRET, and the driver re-syncs from the oracle.
+// Returns false for EMS functions we have not ported yet; the dispatch still
+// performs the IRET, leaving the guest state untouched.
 bool Stjr86Kernel::emsInterrupt(Stjr86Cpu &cpu) {
 	Reg16 &r = cpu.r;
 	switch (cpu.ah()) {
@@ -2517,7 +2511,6 @@ bool Stjr86Kernel::emsInterrupt(Stjr86Cpu &cpu) {
 		break;
 	default:
 		snprintf(_lastUnknown, sizeof _lastUnknown, "EMS AH=%02X AL=%02X", cpu.ah(), cpu.al());
-		_resync = true;
 		return false;
 	}
 	return true;
@@ -3123,8 +3116,8 @@ void Stjr86Kernel::portWrite(uint16_t port, uint8_t val) {
 	if (port == 0x331) { mpuStubCommand(val); return; }   // commands must queue ACKs (see above)
 	if (port == 0x330) return;                            // MIDI data bytes: swallow (no synth)
 	/* DMA controller (0x00-0x0f, 0x81-0x83) and PIC (0x20/0x21, 0xa0/0xa1) writes are
-	   accepted and ignored; their reads are answered from the recorded port log in
-	   replay and return 0xff live (DOSBox installs no handler the game relies on). */
+	   accepted and ignored; reads return 0xff (DOSBox installs no handler the
+	   game relies on). */
 }
 
 } // namespace Startrek

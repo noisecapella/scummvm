@@ -137,26 +137,18 @@ public:
 	// Returns true if handled (the call is completed, including its IRET).
 	bool interrupt(int vec, Stjr86Cpu &cpu);
 
+	// F000 BIOS timer handler (INT 08h) effects: BIOS tick counter at 0x46C,
+	// 0x43F clear, diskette motor countdown. Used by both the interrupt dispatch
+	// (ROM-targeted INT 08h) and the emu's F000-stub intercept (far calls).
+	void romTimerTick();
+
 	// Diagnostics
 	uint64_t callCount(int vec) const;
-	const std::map<uint32_t, uint64_t> &vecHist() const { return _vecHist; }
 	const char *lastUnknown() const { return _lastUnknown; }
 
-	// Platform services that are NOT modelled yet (INT 10h/16h/33h/67h..., or an
-	// unimplemented INT 21h AH): DOSBox runs them as C++ callbacks, so the only
-	// CPU-visible effect of executing the INT is returning from it with the caller's
-	// flags.  A record-and-replay driver re-syncs the register state from the oracle
-	// record at the service's return point; needsResync() tells it to do so.
-	bool needsResync() const { return _resync; }
-	void clearResync() { _resync = false; }
-	uint64_t resyncCount() const { return _resyncs; }
-	uint64_t irqCallbacks() const { return _irqCallbacks; }
-	uint64_t vecCount(int vec, uint8_t ah) const;
 	bool     terminated() const { return _terminated; }   // INT 21h AH=4Ch / INT 20h
 	uint16_t exitCode() const { return _exitCode; }
-	// the (vec | ah<<8) key of the most recent serviced call (resync accounting)
-	uint32_t lastServiceKey() const { return _lastKey; }
-	// modelled vectors/AH pairs (the rest resync)
+	// modelled vectors/AH pairs (unmodelled ones fall through to the guest handler)
 	static bool modelled(int vec, uint8_t ah);
 
 	// Console input injection (keycode queue), used by later phases.
@@ -229,12 +221,8 @@ private:
 	char     _lastUnknown[64] = "";
 	bool     _lastBootOk = false;
 	uint64_t _calls[256] = {0};
-	bool     _resync = false;
-	uint32_t _lastKey = 0;
-	uint64_t _resyncs = 0;
 public:
 private:
-	std::map<uint32_t, uint64_t> _vecHist;
 
 	// ---- EMS (LIM 4.0, ported from DOSBox src/ints/ems.cpp) --------------------
 	// Guest-visible model: 1024 16K EMS pages, a 4-page frame at segment 0xE000,
@@ -556,10 +544,8 @@ public:
 	uint16_t _mSenvXVal = 0, _mSenvYVal = 0, _mDSpeedVal = 0;
 	uint8_t  _mPage = 0, _mMode = 0;
 	bool     _mEnabled = true;
-	uint64_t _irqCallbacks = 0;
 	uint8_t  _curDrive = 2;               // DOS_GetDefaultDrive(): DOSBox boots with C:
 	void    pspSetFileHandle(uint8_t h, uint8_t v) { wr8(((uint32_t)_psp << 4) + 0x18 + h, v); }
-	void    romTimerTick();
 };
 
 } // namespace Startrek
