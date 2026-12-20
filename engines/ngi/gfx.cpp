@@ -1596,6 +1596,10 @@ void Texture::render(int x, int y, int style, int angle) {
 
 	switch (style) {
 	case 1: {
+		// Texture_render (42AA20, 422C20): the flipped copy is made and dropped, nothing is drawn
+		if (g_ngi->usesEngine2005())
+			break;
+
 		//flip
 		const Dims dims = getDimensions();
 		Bitmap *flipped = _bitmap->flipVertical();
@@ -2609,7 +2613,7 @@ void NGIEngine::sceneFade(Scene *sc, bool direction) {
 			g_ngi->presentRect(area.left, area.top, area.width(), area.height());
 		} else {
 			drawAlphaRectangle(0, 0, g_ngi->_backgroundSurface.w, g_ngi->_backgroundSurface.h, direction ? dim : 255 - dim);
-			g_ngi->presentRect(0, 0, 800, 600);
+			g_ngi->presentRect(0, 0, g_ngi->gameWidth(), g_ngi->gameHeight());
 		}
 
 		g_ngi->_system->updateScreen();

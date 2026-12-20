@@ -607,7 +607,13 @@ static const NGIGameDescription gameDescriptions[] = {
 
 	// 3 богатыря. Добрыня Никитич и Змей Горыныч
 	// 2006/03. Pipe Studio
-	NGI_GAME("dobrynya", "dobrynya.xml", "b5882843c598e35a2f118b0654127694", 677215, Common::RU_RUS, 200603, kLineClassic),
+	NGI_GAME_GID("dobrynya", "dobrynya.xml", "b5882843c598e35a2f118b0654127694", 677215,
+				 Common::RU_RUS, GID_DOBRYNYA, 200603, kLineClassic),
+
+	// the patch 1.01 of dobrynya.exe (04/2006)
+	NGI_GAME2_GID("dobrynya", "dobrynya.xml", "b5882843c598e35a2f118b0654127694", 677215,
+				  "dobrynya.exe", "7a0b8a6326547d12dd6810340974128d", 610304,
+				  Common::RU_RUS, GID_DOBRYNYA, 200604, kLineClassic),
 
 	// Князь Владимир
 	// 2006/05. Pipe Studio
@@ -615,7 +621,8 @@ static const NGIGameDescription gameDescriptions[] = {
 
 	// Лунтик. Подготовка к школе
 	// 2006/11. Pipe Studio
-	NGI_GAME("luntik", "luntik.xml", "61305658f65e0836982ed28bf7619ece", 37621, Common::RU_RUS, 200611, kLineClassic),
+	NGI_GAME_GID("luntik", "luntik.xml", "61305658f65e0836982ed28bf7619ece", 37621,
+				 Common::RU_RUS, GID_LUNTIK, 200611, kLineClassic),
 
 	// Лунтик. Математика для малышей
 	// 2007/03. Pipe Studio

@@ -36,6 +36,7 @@
 #include "ngi/scene.h"
 #include "ngi/statics.h"
 #include "ngi/adv/popovich/framework.h"
+#include "ngi/adv/popovich/overrides.h"
 
 namespace NGI {
 
@@ -237,13 +238,13 @@ bool GameLoader_loadXml(GameLoader *loader, const Common::Path &fileName) {
 
 	for (GameVar *child = loaderState()._projectVar->_subVars; child; child = child->_nextVarObj) {
 		if (child->_varName == "SCENE") {
-			Scene_createFromXml(loader, child);
+			static_cast<Loader *>(loader)->createSceneFromXml(child);
 		} else if (child->_varName == "PASSAGE") {
 			loader->addPreloadItem(PreloadItem_createFromXml(child));
 		} else if (child->_varName == "INTERACTIONS") {
-			InteractionController_loadXml(child, loader->_interactionController);
+			static_cast<Loader *>(loader)->loadInteractionsXml(child);
 		} else if (child->_varName == "INVENTORY") {
-			Inventory_loadXml(child, &loader->_inventory);
+			static_cast<Loader *>(loader)->loadInventoryXml(child);
 		} else if (child->_varName == "LOGIC") {
 			loader->_gameVar = copyVar(child, true, false);
 		} else if (child->_varName == "INPUTCONTROLLER") {
@@ -285,7 +286,7 @@ bool GameLoader_loadSceneXml(GameLoader *loader, int sceneId) {
 		return false;
 
 	openArchive(genNlFileName(sceneId));
-	Scene_createFromXml(loader, root);
+	static_cast<Loader *>(loader)->createSceneFromXml(root);
 	BehaviorController_addSceneVar(loader->_sc2array[index]._sceneId, root);
 	CursorController_loadContextXml(inputController(loader), loader->_sc2array[index]._sceneId, root);
 	static_cast<PopScene *>(loader->_sc2array[index]._scene)->setLibHandle(g_ngi->_currArchive);
@@ -385,7 +386,7 @@ bool GameLoader_unloadScene(GameLoader *loader, int sceneId) {
 }
 
 // GameLoader_setScene (446540)
-bool GameLoader_setScene(GameLoader *loader, int sceneId, int entranceId) {
+bool GameLoader_setScene(GameLoader *loader, int sceneId, int entranceId, bool fromSave) {
 	SceneTag *tag;
 	const int index = loader->getSceneTagBySceneId(sceneId, &tag);
 
@@ -445,7 +446,7 @@ bool GameLoader_setScene(GameLoader *loader, int sceneId, int entranceId) {
 	g_ngi->_currentScene = tag->_scene;
 
 	Scene *scene = g_ngi->_currentScene;
-	MessageQueue *queue = scene->findMessageQueue(static_cast<uint16>(entrance->_queueId));
+	MessageQueue *queue = static_cast<Loader *>(loader)->entranceQueue(scene, *entrance, fromSave);
 
 	if (queue) {
 		MessageQueue *copy = new MessageQueue(queue, 0, 0);
@@ -461,6 +462,8 @@ bool GameLoader_setScene(GameLoader *loader, int sceneId, int entranceId) {
 			command->_excFlags |= 3;
 			copy->addCommandToEnd(command);
 		}
+
+		static_cast<Loader *>(loader)->finishEntranceQueue(copy);
 
 		copy->setFlags(copy->getFlags() | 1);
 
@@ -553,6 +556,11 @@ bool GameLoader_updateContent(GameLoader *loader, int counterdiff) {
 		loader->_updateCounter++;
 		loader->_exCommand._cmd = kCmdMessage;
 		loader->_exCommand._messageNum = kMsgUpdate;
+
+		// GameLoader_updateContent (442970): the frame message carries the elapsed time
+		if (g_ngi->usesEngine2006())
+			loader->_exCommand._param = counterdiff;
+
 		loader->_exCommand._excFlags = 0;
 		loader->_exCommand.postMessage();
 	}

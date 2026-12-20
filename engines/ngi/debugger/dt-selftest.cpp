@@ -87,6 +87,10 @@ void updateSelfTest() {
 		selfTestSounds();
 	if (all || what == "scenedesign")
 		selfTestSceneDesign();
+	if (all || what == "lostpilots")
+		selfTestLostpilots();
+	if (all || what == "engine2005")
+		selfTestEngine2005();
 
 	debug("DT selftest %s done", what.c_str());
 	g_ngi->quitGame();

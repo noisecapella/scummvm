@@ -47,19 +47,21 @@ void *forceLinkFunctions[] = {
 	(void *)(void *(*)(std::size_t, std::nothrow_t const&))operator new [],
 	(void *)expf,
 	(void *)frexpf,
+	// Select the double version
+	(void *)(double (*)(double, double))hypot,
 	(void *)ldexpf,
 	(void *)logf,
 	(void *)log2f,
 	(void *)log10f,
 	(void *)lroundf,
-	(void *)tanhf,
-	(void *)truncf,
 	// Select the double version
 	(void *)(double (*)(double))nearbyint,
 	(void *)rename,
 	// Select the double version
 	(void *)(double (*)(double))sqrt,
 	(void *)strcoll,
+	(void *)tanhf,
+	(void *)truncf,
 };
 
 class RiscOSDLObject : public ARMDLObject {

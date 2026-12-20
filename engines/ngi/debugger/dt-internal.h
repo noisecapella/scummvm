@@ -157,6 +157,12 @@ void cleanupSceneDesign();
  * ..." in the log */
 void selfTestSceneDesign();
 
+/** dt-selftest-lp.cpp: the 2006 engine pieces that lostpilots runs through ("DT lostpilots ...") */
+void selfTestLostpilots();
+
+/** dt-selftest-lp.cpp: the 200502 and 200601 engine pieces ("DT engine2005 ...") */
+void selfTestEngine2005();
+
 } // namespace DT
 } // namespace NGI
 

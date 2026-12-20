@@ -32,8 +32,24 @@ bool Loader::loadScene(int sceneId) {
 	return GameLoader_loadScene(this, sceneId);
 }
 
-bool Loader::setScene(int sceneId, int entranceId) {
-	return GameLoader_setScene(this, sceneId, entranceId);
+bool Loader::setScene(int sceneId, int entranceId, bool fromSave) {
+	return GameLoader_setScene(this, sceneId, entranceId, fromSave);
+}
+
+MessageQueue *Loader::entranceQueue(Scene *scene, const Entrance &entrance, bool fromSave) {
+	return scene->findMessageQueue(static_cast<uint16>(entrance._queueId));
+}
+
+void Loader::createSceneFromXml(GameVar *node) {
+	Scene_createFromXml(this, node);
+}
+
+void Loader::loadInteractionsXml(GameVar *node) {
+	InteractionController_loadXml(node, _interactionController);
+}
+
+void Loader::loadInventoryXml(GameVar *node) {
+	Inventory_loadXml(node, &_inventory);
 }
 
 bool Loader::preloadScene(int sceneId, int entranceId) {

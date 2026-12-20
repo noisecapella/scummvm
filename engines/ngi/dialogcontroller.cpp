@@ -239,6 +239,26 @@ DialogPart::DialogPart(GameVar *var) {
 	_curItem = -1;
 }
 
+// CDialogPart_copyCtor (luntik 425E60): the ids, the flags, the last line and a copy of every line
+DialogPart::DialogPart(const DialogPart *src) {
+	_id = src->_id;
+	_aniId = src->_aniId;
+	_copyId = 0;
+	_movementId = src->_movementId;
+	_sceneId = 0;
+	_flags = src->_flags;
+	_sequence = 0;
+	_curItem = src->_curItem;
+
+	for (uint i = 0; i < src->_items.size(); i++) {
+		DialogItem *item = new DialogItem();
+
+		item->_text = src->_items[i]->_text;
+		item->_soundId = src->_items[i]->_soundId;
+		_items.push_back(item);
+	}
+}
+
 // CDialogPart::~CDialogPart (F65C4)
 DialogPart::~DialogPart() {
 	for (uint i = 0; i < _items.size(); i++)
@@ -416,14 +436,25 @@ DialogPart *DialogController::getPart(uint partId) const {
 			result = _partList[i];
 
 			if (result->_id == partId)
-				break;
+				return result;
 		}
 
-		return result;
+		// CDialogController_getPart (luntik 426890): no part with the id is 0
+		return g_ngi->_gameVersion >= 200611 ? nullptr : result;
 	}
 
 	Common::HashMap<uint, DialogPart *>::const_iterator it = _parts.find(partId);
 	return it == _parts.end() ? nullptr : it->_value;
+}
+
+// the parts of the controller come from the file; a game adds a copy of a part of another scene
+void DialogController::addPart(DialogPart *part) {
+	_partList.push_back(part);
+}
+
+// CDialogController_getPartByIndex (luntik 4268C0): the index counts from 1, 0 for none
+DialogPart *DialogController::getPartByIndex(uint index) const {
+	return index >= 1 && index <= _partList.size() ? _partList[index - 1] : nullptr;
 }
 
 // CDialogController::IsTalked (F685A)
@@ -771,8 +802,19 @@ int DialogController::say(int partId, int queueId) {
 		return 0;
 
 	if (_currentItem) {
-		if (!isPartSpecial(nullptr))
+		if (!isPartSpecial(nullptr)) {
+			// CDialogController_say (4379A0): the queue of a special part is updated at once
+			if (g_ngi->usesEngine2006() && (part->_flags & kFlagSpecial)) {
+				MessageQueue *queue = g_ngi->_globalMessageQueueList->getMessageQueueById(queueId);
+
+				if (queue)
+					queue->update();
+
+				return 0;
+			}
+
 			return startItem(part, queueId, false);
+		}
 
 		delete _currentItem;
 		_lines.clear();

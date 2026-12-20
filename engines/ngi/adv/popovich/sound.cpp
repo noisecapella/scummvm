@@ -400,6 +400,10 @@ void PSound::setPanAndVolumeByStaticAni(SoundSlot &slot) {
 	if (!slot._buffer)
 		return;
 
+	// 425300 of dobrynya
+	if (g_ngi->_game->panNeedsScene() && !g_ngi->_currentScene)
+		return;
+
 	AniObject *ani = nullptr;
 
 	if ((_flags & kFlagByAni) && slot._aniId && g_ngi->_currentScene)
@@ -562,7 +566,7 @@ bool PSoundList::loadFromVar(int sceneId, GameVar *var) {
 
 	// useSoundLibs (47FFF8): the waves are in the libraries unless the command line says -sl;
 	// 200601 never sets dword_5152C8, the waves are loose files (SoundList_loadFromXml 41F420)
-	if (!g_ngi->usesEngine2006()) {
+	if (g_ngi->_game->usesSoundLibs()) {
 		NGIArchive *current = g_ngi->_currArchive;
 
 		_lib = makeNGIArchive(Common::Path(Common::String::format("%08i.nls", sceneId)));

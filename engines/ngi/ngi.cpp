@@ -298,8 +298,8 @@ Common::Error NGIEngine::initGame() {
 
 	_sceneRect.left = 0;
 	_sceneRect.top = 0;
-	_sceneRect.right = 799;
-	_sceneRect.bottom = 599;
+	_sceneRect.right = gameWidth() - 1;
+	_sceneRect.bottom = gameHeight() - 1;
 
 	_floaters.reset(new Fullpipe::FlyPack);
 	_globalPalette = &_defaultPalette;
@@ -325,7 +325,7 @@ Common::Error NGIEngine::initGame() {
 	loadAllScenes();
 #endif
 
-	_system->warpMouse(400 + _wideOfs, 300);
+	_system->warpMouse(gameWidth() / 2 + _wideOfs, gameHeight() / 2);
 	return Common::kNoError;
 }
 
@@ -606,7 +606,9 @@ Common::Error NGIEngine::run() {
 	_globalMessageQueueList.reset(new GlobalMessageQueueList);
 	_aniHandler.reset(new AniHandler);
 	const bool timedUpdates = _gameVersion >= 201501;
-	int width = 800, height = 600;
+	const Common::Point size = _game->screenSize();
+	int width = size.x;
+	int height = size.y;
 	Common::Error result = Common::kNoError;
 	bool splash = false;
 	if (usesXMLProject()) {
@@ -1077,7 +1079,7 @@ Common::Error NGIEngine::updateScreen(uint32 elapsed, byte &brightness, bool red
 		if (DebugMan.isDebugChannelEnabled(kDebugBounds))
 			_currentScene->renderDebug();
 		// CGame::Render: the scene says whether the inventory is drawn (not in the intro)
-		if (usesXMLProject() ? isInventoryRendered() : _inventoryScene != nullptr) {
+		if (usesXMLProject() ? isInventoryRendered() : _game->isInventoryDrawn()) {
 			if (usesXMLProject())
 				_inventory->render();
 			else

@@ -31,6 +31,8 @@
 #include "ngi/adv/fullpipe/module.h"
 #include "ngi/aw/pilot7/module.h"
 #include "ngi/adv/popovich/module.h"
+#include "ngi/adv/dobrynya/module.h"
+#include "ngi/luntik/luntik1/module.h"
 #include "ngi/aw/lostpilots/module.h"
 
 namespace NGI {
@@ -95,6 +97,14 @@ Common::String GameModule::soundDirName(int sceneId) {
 	return _vm->_gameProject->_objectIds.findName(sceneId);
 }
 
+bool GameModule::isInventoryDrawn() {
+	return _vm->_inventoryScene != nullptr;
+}
+
+bool GameModule::usesSoundLibs() {
+	return !_vm->usesEngine2006();
+}
+
 Scene *GameModule::createScene(int sceneId) {
 	return new Scene();
 }
@@ -109,6 +119,12 @@ GameModule *createGameModule(NGIEngine *vm) {
 
 	case GID_LOSTPILOTS:
 		return Lostpilots::createModule(vm);
+
+	case GID_DOBRYNYA:
+		return Dobrynya::createModule(vm);
+
+	case GID_LUNTIK:
+		return Luntik::Luntik1::createModule(vm);
 
 	default:
 		return Fullpipe::createModule(vm);

@@ -46,6 +46,15 @@ namespace NGI {
 
 namespace Popovich {
 
+PreloadLists *g_preload = nullptr;
+
+PreloadLists &preloadLists() {
+	if (!g_preload)
+		g_preload = new PreloadLists();
+
+	return *g_preload;
+}
+
 int g_frameMs = 42;
 AniObject *g_alesha = nullptr;
 AniObject *g_tihonAni = nullptr;
@@ -120,22 +129,6 @@ double g_framePeriod = 1000.0 / 24.0;
 // 47A1A0 and 47D1DC: the cheat word that is typed and the position in it
 int g_cheatWord = -1;
 int g_cheatPos = 0;
-
-// 47D0E0, 47D100, 47D0C0: the kept movements, the loaded ones, the kept sounds
-struct PreloadLists {
-	Common::Array<Movement *> _keptMovements;
-	Common::Array<Movement *> _loadedMovements;
-	Common::Array<PSound *> _keptSounds;
-};
-
-PreloadLists *g_preload = nullptr;
-
-PreloadLists &preloadLists() {
-	if (!g_preload)
-		g_preload = new PreloadLists();
-
-	return *g_preload;
-}
 
 // 47D1F4: F11, a screenshot every frame
 bool g_autoScreenshot = false;
@@ -1127,6 +1120,10 @@ void scene_showPictures(Scene *scene, bool show) {
 // AniObject_hitTestAlpha (4044A0): the alpha of the texture of the animation at the point
 bool AniObject_hitTestAlpha(AniObject *ani, int x, int y) {
 	Texture *texture = ani->currMovement() ? ani->currMovement()->_curPhase->getTexture() : ani->currStatics()->getTexture();
+	// guard: luntik (403450) returns false for an animation without a texture, the others read it
+	if (!texture)
+		return false;
+
 	const Common::Point pos = ani->getPos();
 	const Common::Point someXY = ani->getSomeXY();
 

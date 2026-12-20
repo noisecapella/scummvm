@@ -29,6 +29,7 @@
 
 namespace NGI {
 
+class AniObject;
 class BehaviorController;
 class Command;
 class CursorController;
@@ -39,6 +40,16 @@ class MessageQueue;
 class NGIEngine;
 class Scene;
 struct Entrance;
+
+/** The panel of the inventory (Inventory_recalcItemPos, Inventory_render) */
+struct InventoryLayout {
+	int itemX;
+	int hiddenTop;
+	int panelWidth;
+	int rowBottom;
+	/** the picture at the cursor is kept inside the window */
+	bool keepsPictureInWindow;
+};
 
 // What differs from game to game: the engine calls the module of the running game
 // (createGameModule), never tests the game id. Hooks that few games use have a default.
@@ -97,6 +108,13 @@ public:
 	/** The messages of the global handler 4 that the game handles itself; true: handled */
 	virtual bool handleUnk3Message(Command *cmd) { return false; }
 	virtual bool handleSoundMessage(Command *cmd) { return false; }
+	/** The message handler 4 of the game: the message that posts the head of a queue; true: handled */
+	virtual bool handlePostQueueHead(Command *cmd) { return false; }
+	/** kCmdStartMovement: before the movement starts (the movement -1 is picked at random) */
+	virtual void onStartMovement(Command *cmd) {}
+	/** kCmdHide and kCmdShow for an animation that the scene does not have (a picture of the id) */
+	virtual void onHideMissingAni(Command *cmd) {}
+	virtual void onShowMissingAni(Command *cmd) {}
 	/** The scene of the id, null when there is none (the project of the game) */
 	virtual Scene *findScene(int sceneId);
 	/** The scenes are the repositories of the project, no current scene of the engine (debug tools) */
@@ -104,12 +122,20 @@ public:
 	/** The update and the drawing of a frame; false: the engine does it */
 	virtual bool updateScreen(uint32 elapsed) { return false; }
 	virtual void updateScrollSpeed() {}
+	/** The inventory is drawn in the scene (without the XML project) */
+	virtual bool isInventoryDrawn();
+	/** The size of the game screen (800 x 600 unless the game says otherwise) */
+	virtual Common::Point screenSize() { return Common::Point(800, 600); }
 	/** The format of the virtual screen (the format of the host is the default) */
 	virtual Graphics::PixelFormat screenFormat(const Graphics::PixelFormat &host);
 	/** The virtual screen is created */
 	virtual void screenCreated() {}
 	/** Present area of the virtual screen with a conversion of the game; false: the engine converts */
 	virtual bool presentArea(const Common::Rect &area, const Graphics::PixelFormat &host);
+	/** The animation is drawn by the game (true) or by the engine */
+	virtual bool renderAniObject(AniObject *ani) { return false; }
+	/** The pictures of the animations are scaled by AniObject::_scale (false: drawn at their size) */
+	virtual bool scalesAnimations() { return true; }
 	/** The 32 bit pictures are blitted with the arithmetic of the Ngi32 DLL (vrtPutDib) */
 	virtual bool usesVrtPutDib() { return false; }
 	/** The state of an object for the interactions (the game variable of its name) */
@@ -131,6 +157,12 @@ public:
 	virtual bool cullsSilentSounds() { return false; }
 	/** The file name on the host of a loose wave (the path is in the encoding of the game) */
 	virtual Common::String waveFileName(const Common::String &path) { return path; }
+	/** The waves of a scene are in its .nls library (useSoundLibs 47FFF8), not loose files */
+	virtual bool usesSoundLibs();
+	/** The pan and volume of a sound by its animation are not touched without a current scene */
+	virtual bool panNeedsScene() { return false; }
+	/** The layout of the inventory panel (popovich 441A90, 441E90) */
+	virtual InventoryLayout inventoryLayout() { return InventoryLayout{ 36, -72, 2, 10, false }; }
 	/** The fade of a scene: the step of the brightness */
 	virtual int sceneFadeStep() { return 20; }
 
