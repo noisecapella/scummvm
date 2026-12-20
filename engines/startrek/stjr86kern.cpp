@@ -15,7 +15,19 @@
 #include <strings.h>
 #include <algorithm>
 
+
 namespace Startrek {
+
+// Debug prints, gated on STJR_DEBUG (single getenv, cached).
+static bool stjrDebugEnabled() {
+	static bool cached = getenv("STJR_DEBUG") != nullptr;
+	return cached;
+}
+static void debug(const char *fmt, ...) {
+	if (!stjrDebugEnabled()) return;
+	va_list ap; va_start(ap, fmt); vfprintf(stderr, fmt, ap); fprintf(stderr, "\n"); va_end(ap);
+}
+
 
 // DOSBox include/dos_inc.h:74: enum { MCB_FREE=0x0000, MCB_DOS=0x0008 }  (owner 0 == free block)
 static const uint16 MCB_FREE = 0x0000, MCB_DOS = 0x0008;
@@ -33,13 +45,10 @@ void Stjr86Kernel::init(Stjr86Cpu *cpu, const char *rootDir) {
 	_kbd.attach(cpu); _kbd.reset();   // 8042 + BDA ring (BIOS_SetupKeyboard/InitBiosSegment)
 	_pit.reset();                     // 8253/8254: ctr0 mode-3 timer, ctr2 speaker gate (TIMER ctor)
 	if (_root.size() && _root.back() == '/') _root.pop_back();
-	// Default DOS CWD is "\TREK2" (the GOG install layout the golden replays use).
-	// A build whose data lives at the C:\ root (e.g. an extracted-run dir) needs
-	// "\"; the harness overrides it via STJR_CWD without touching the default.
-	if (const char *cw = getenv("STJR_CWD")) _cwd = cw;
+	// Default DOS CWD is "\TREK2" (the GOG install layout).
 	// D: is the game CD: the oracle runs `imgmount D .../STJR1.dat -t iso -fs iso`
-	if (!openIso() && getenv("STJR_DEBUG"))
-		fprintf(stderr, "[iso] D: not mounted (%s)\n", getenv("STJR_ISO_D") ? getenv("STJR_ISO_D") : "STJR1.dat");
+	if (!openIso())
+		debug("[iso] D: not mounted");
 	// DOSBox run_internal(): dos.dta(RealMake(newpsp.GetSegment(), 0x80))
 	_dta = ((uint32_t)_psp << 16) | 0x80;   // packed seg:off, exactly as dos.dta
 	// SFT entries 0..2 are the console devices (info 0x80D3); DOSBox leaves 3+ free,
@@ -532,12 +541,10 @@ bool StjrIso::readBytes(uint32_t absPos, uint8_t *dst, uint32_t &n) {
 bool Stjr86Kernel::openIso() {
 	// Candidate D: images, in priority order:
 	//   1. explicit path passed by the caller (setIsoPath)
-	//   2. STJR_ISO_D environment override (test harness)
 	//   3. STJR1.dat (then STJR2.dat) located in the game root directory
 	// The ISO 9660 image mounted as D: is the game CD-ROM (fed.vcc, data.vcc, ...).
 	std::vector<std::string> cand;
 	if (!_isoPath.empty()) cand.push_back(_isoPath);
-	if (const char *p = getenv("STJR_ISO_D")) cand.push_back(p);
 	if (!_root.empty()) {
 		cand.push_back(_root + "/STJR1.dat");
 		cand.push_back(_root + "/stjr1.dat");
@@ -624,7 +631,7 @@ bool Stjr86Kernel::findFirstIso(Stjr86Cpu &cpu, const std::string &dir, uint32_t
 	uint8_t sattr = cpu.readMem8(dta + 12);
 	char pat[13];
 	dtaGetPattern(cpu, dta, pat);
-	if (getenv("STJR_DEBUG")) fprintf(stderr, "[isofindfirst] dir=[%s] pat=[%s] attr=%02X label=[%s]\n",
+	debug("[isofindfirst] dir=[%s] pat=[%s] attr=%02X label=[%s]\n",
 	                                  dir.c_str(), pat, sattr, _iso.label());
 	if (sattr == 0x08) {                       // DOS_ATTR_VOLUME: only the disc label
 		if (_iso.label()[0]) { dtaSetResult(cpu, dta, _iso.label(), 0, 0, 0, 0x08); return true; }
@@ -657,7 +664,7 @@ bool Stjr86Kernel::findNextIso(Stjr86Cpu &cpu, uint32_t dta) {
 		dtaSetResult(cpu, dta, findName.c_str(), de.dataLengthL,
 		             isoPackDate(1900 + de.dateYear, de.dateMonth, de.dateDay),
 		             isoPackTime(de.timeHour, de.timeMin, de.timeSec), findAttr);
-		if (getenv("STJR_DEBUG")) fprintf(stderr, "[isofind] [%s] size=%u attr=%02X\n",
+		debug("[isofind] [%s] size=%u attr=%02X\n",
 		                                  findName.c_str(), de.dataLengthL, findAttr);
 		return true;
 	}
@@ -691,7 +698,7 @@ bool Stjr86Kernel::isoOpenFile(const std::string &name, uint16_t flags, uint16_t
 	_handle[h] = slot;
 	*handle = (uint16_t)h;
 	pspSetFileHandle((uint8_t)h, (uint8_t)slot);
-	if (getenv("STJR_DEBUG")) fprintf(stderr, "[isoopen] h=%d slot=%d name=[%s] pos=%u size=%u\n",
+	debug("[isoopen] h=%d slot=%d name=[%s] pos=%u size=%u\n",
 	                                  h, slot, name.c_str(), pos, size);
 	return true;
 }
@@ -721,7 +728,7 @@ bool Stjr86Kernel::findFirst(Stjr86Cpu &cpu, bool next) {
 		std::string pattern = (last == std::string::npos) ? full : full.substr(last + 1);
 
 		// DOS_DTA::SetupSearch(drive, attr, pattern)
-		if (getenv("STJR_DEBUG")) fprintf(stderr, "[findfirst] dta=%04X:%04X name=[%s] full=[%s] dir=[%s] pat=[%s] drv=%u attr=%02X\n",
+		debug("[findfirst] dta=%04X:%04X name=[%s] full=[%s] dir=[%s] pat=[%s] drv=%u attr=%02X\n",
 		                                  (uint16_t)(_dta >> 16), (uint16_t)_dta, name.c_str(), full.c_str(), dir.c_str(), pattern.c_str(), drv0, cpu.r.cx & 0x1f);
 		// DOS_DTA::SetupSearch
 		cpu.writeMem8(dta + 0, drv0);                                // sdrive: C: == 2 (A:=0, B:=1, ...)
@@ -808,7 +815,7 @@ bool Stjr86Kernel::findFirst(Stjr86Cpu &cpu, bool next) {
 		cpu.writeMem8(dta + 24, (uint8_t)(date & 0xFF));  cpu.writeMem8(dta + 25, (uint8_t)(date >> 8));
 		for (int i = 0; i < 4; i++) cpu.writeMem8(dta + 26 + i, (uint8_t)((size >> (8 * i)) & 0xFF));
 		_findPos++;
-		if (getenv("STJR_DEBUG")) fprintf(stderr, "[find] next: [%s] size=%u attr=%02X\n", e.shortname.c_str(), size, findAttr);
+		debug("[find] next: [%s] size=%u attr=%02X\n", e.shortname.c_str(), size, findAttr);
 		return true;
 	}
 	setErr(ERR_NO_MORE_FILES);
@@ -1264,7 +1271,7 @@ bool Stjr86Kernel::openFile(const std::string &name, uint16_t flags, uint16_t *h
 	*handle = (uint16_t)h;
 	// DOS_PSP::SetFileHandle: DOSBox keeps the job file table inside the guest PSP.
 	pspSetFileHandle((uint8_t)h, (uint8_t)slot);
-	if (getenv("STJR_DEBUG")) fprintf(stderr, "[open] h=%d slot=%d name=[%s] host=[%s] size=%u\n",
+	debug("[open] h=%d slot=%d name=[%s] host=[%s] size=%u\n",
 	                                  h, slot, name.c_str(), host.c_str(), _sft[slot].size);
 	return true;
 }
@@ -1320,7 +1327,7 @@ bool Stjr86Kernel::createFile(const std::string &name, uint16_t attr, uint16_t *
 	_sft[slot].attr = (uint16_t)(attr & 0x1f);
 	_handle[h] = slot;
 	pspSetFileHandle((uint8_t)h, (uint8_t)slot);
-	if (getenv("STJR_DEBUG")) fprintf(stderr, "[create] h=%d slot=%d name=[%s] host=[%s]\n",
+	debug("[create] h=%d slot=%d name=[%s] host=[%s]\n",
 	                                  h, slot, name.c_str(), host.c_str());
 	return true;
 }
@@ -1337,53 +1344,6 @@ bool Stjr86Kernel::closeFile(uint16_t h) {
 bool Stjr86Kernel::readFile(uint16_t h, uint32_t buf, uint16_t *count) {
 	int s = handleOf(h);
 	if (s < 0 || !_sft[s].used) { setErr(ERR_INVALID_HANDLE); return false; }
-	// A file read whose destination lands inside the guest's own loaded .EXE image
-	// destroys the program's code.  The guest computes that destination itself, so this
-	// only ever fires once some earlier kernel answer has fed it a bogus address; print it
-	// with the file name and let the emulator dump the instructions that led here.
-	// Only a destination in a page the CPU has actually executed code from counts as a
-	// clobber: the .EXE's own data/BSS is inside the image range as well.
-	if (g_imgWatch && _imgSize && buf >= _imgLin && buf < _imgLin + _imgSize &&
-	    g_execPage[buf >> 12]) {
-		fprintf(stderr, "[read-clobber] h=%u name=[%s] count=%u -> linear %05X lands in EXECUTED code of image %05X..%05X | AX=%04X BX=%04X CX=%04X DX=%04X DS=%04X ES=%04X SS=%04X SP=%04X CS=%04X IP=%04X FS=%04X GS=%04X\n",
-		        (unsigned)h, _sft[s].name.c_str(), (unsigned)*count, buf, _imgLin, _imgLin + _imgSize,
-		        _cpu->r.ax, _cpu->r.bx, _cpu->r.cx, _cpu->r.dx, _cpu->r.ds, _cpu->r.es, _cpu->r.ss,
-		        _cpu->r.sp, _cpu->r.cs, (uint16_t)_cpu->ip, _cpu->r.fs, _cpu->r.gs);
-		g_readClobber = 1;
-		// STJR86_RAMAT=<prefix>[:<hex CX>]: write a 1 MB RAM image and a register file in the
-		// same format as the tracer DOSBox build (DOSBOX_SNAP_READCX), so the two machine
-		// states at the very same DOS read can be diffed byte for byte.
-		if (const char *ra = getenv("STJR86_RAMAT")) {
-			static bool done = false;
-			uint32_t wantCx = 0xFFFFFFFF;
-			const char *colon = strchr(ra, ':');
-			if (colon) wantCx = (uint32_t)strtoul(colon + 1, nullptr, 16);
-			if (!done && (*count == wantCx || wantCx == 0xFFFFFFFF)) {
-				done = true;
-				char nm[512];
-				int n = colon ? (int)(colon - ra) : (int)strlen(ra);
-				snprintf(nm, sizeof(nm), "%.*s", n, ra);
-				FILE *f = fopen((std::string(nm) + ".ram").c_str(), "wb");
-				if (f) {
-					for (uint32_t a = 0; a < 0x100000; a++) fputc(_cpu->readMem8(a), f);
-					fclose(f);
-				}
-				f = fopen((std::string(nm) + ".regs").c_str(), "wt");
-				if (f) {
-					fprintf(f, "why=read-cx\n");
-					fprintf(f, "CS=%04X IP=%04X SS=%04X SP=%04X DS=%04X ES=%04X FS=%04X GS=%04X\n",
-					        _cpu->r.cs, (uint16_t)_cpu->ip, _cpu->r.ss, _cpu->r.sp, _cpu->r.ds, _cpu->r.es,
-					        _cpu->r.fs, _cpu->r.gs);
-					fprintf(f, "AX=%04X BX=%04X CX=%04X DX=%04X SI=%04X DI=%04X BP=%04X FL=%04X\n",
-					        _cpu->r.ax, _cpu->r.bx, _cpu->r.cx, _cpu->r.dx, _cpu->r.si, _cpu->r.di,
-					        _cpu->r.bp, _cpu->flags);
-					fprintf(f, "seq=%llu\n", (unsigned long long)_cpu->traceSeq);
-					fclose(f);
-				}
-				fprintf(stderr, "[ramat] wrote %s.ram at read of %u bytes (handle %u)\n", nm, (unsigned)*count, (unsigned)h);
-			}
-		}
-	}
 	if (_sft[s].iso) {                                 // isoFile::Read(): clamp to fileEnd, sector copy
 		uint16_t n = *count;
 		if (_sft[s].offset + n > _sft[s].size) n = (uint16_t)(_sft[s].size - _sft[s].offset);
@@ -1407,7 +1367,7 @@ bool Stjr86Kernel::readFile(uint16_t h, uint32_t buf, uint16_t *count) {
 
 bool Stjr86Kernel::writeFile(uint16_t h, uint32_t buf, uint16_t *count) {
 	int s = handleOf(h);
-	if (getenv("STJR_DEBUG")) fprintf(stderr, "[write] h=%u s=%d used=%d iso=%d\n", (unsigned)h, s,
+	debug("[write] h=%u s=%d used=%d iso=%d\n", (unsigned)h, s,
 	                                  (s >= 0 && s < 32 && _sft[s].used) ? 1 : 0, (s >= 0 && s < 32) ? (_sft[s].iso ? 1 : 0) : -1);
 	if (s < 0 || !_sft[s].used) { setErr(ERR_INVALID_HANDLE); return false; }
 	if (_sft[s].iso) {          // isoFile::Write() always fails; DOS_WriteFile leaves *amount alone
@@ -1552,8 +1512,6 @@ bool Stjr86Kernel::int21(Stjr86Cpu &cpu) {
 		if (emmOpenDevice(nm, &h)) { r.ax = h; setCF(false); _openHandles.insert(h); ok = true; }
 		else if (openFile(nm, r.ax, &h)) { r.ax = h; setCF(false); _openHandles.insert(h); ok = true; }
 		else { r.ax = _errlevel; setCF(true); ok = false; }
-		if (getenv("STJR_TRACE_FILES"))
-			fprintf(stderr, "[open] %s -> %s (err=%d)\n", nm.c_str(), ok ? "OK" : "FAIL", ok ? 0 : r.ax);
 		return true;
 	}
 	case 0x3E:	// Close file
@@ -1565,8 +1523,6 @@ bool Stjr86Kernel::int21(Stjr86Cpu &cpu) {
 		bool ok = readFile(r.bx, segOff(_cpu->r.ds, r.dx), &n);
 		if (ok) { r.ax = n; setCF(false); }
 		else { r.ax = _errlevel; setCF(true); }
-		if (getenv("STJR_TRACE_FILES"))
-			fprintf(stderr, "[read] h=%d n=%d -> %s (got %d, err=%d)\n", r.bx, r.cx, ok ? "OK" : "FAIL", ok ? r.ax : 0, ok ? 0 : r.ax);
 		return true;
 	}
 	case 0x40: {	// Write
@@ -1577,93 +1533,12 @@ bool Stjr86Kernel::int21(Stjr86Cpu &cpu) {
 	}
 	case 0x42: {	// Seek -- DOSBox: Bit32u pos = (reg_cx<<16) + reg_dx
 		int32_t pos = (int32_t)((((uint32_t)r.cx << 16) | (uint32_t)r.dx));
-		if (getenv("STJR_DEBUG")) fprintf(stderr, "[seek] h=%d pos=%d kind=%d\n", r.bx, pos, cpu.al());
+		debug("[seek] h=%d pos=%d kind=%d\n", r.bx, pos, cpu.al());
 		uint32_t np = 0;
 		if (seekFile(r.bx, &pos, cpu.al(), &np)) {
 			r.ax = (uint16_t)(np & 0xFFFF); r.dx = (uint16_t)(np >> 16); setCF(false);
 		} else {
 			r.ax = _errlevel; setCF(true);
-			// STJR86_STALL=1: a failed seek that the guest retries is the signature of the
-			// post-intro spin (AX=6 invalid handle, BX=24, AL=2, forever).  Dump enough
-			// guest state once to see where the bogus handle came from.
-			_seekFailDiag++;
-			if (getenv("STJR86_STALL") && _seekFailDiag <= 3) {
-				fprintf(stderr, "[seekfail] #%d err=%u h=%u pos=%d kind=%u | AX=%04X BX=%04X CX=%04X DX=%04X SI=%04X DI=%04X BP=%04X DS=%04X ES=%04X SS=%04X SP=%04X CS=%04X IP=%04X\n",
-				        (int)_seekFailDiag, _errlevel, r.bx, pos, cpu.al(),
-				        r.ax, r.bx, r.cx, r.dx, r.si, r.di, r.bp, r.ds, r.es, r.ss, r.sp,
-				        cpu.r.cs, (uint16_t)cpu.ip);
-				fprintf(stderr, "[seekfail]   handles 0..31:");
-				for (int i = 0; i < 32; i++) fprintf(stderr, " %d", _handle[i]);
-				fprintf(stderr, "\n");
-				uint32_t ss = segOff(r.ss, r.sp);
-				fprintf(stderr, "[seekfail]   stack:");
-				for (int i = 0; i < 16; i++)
-					fprintf(stderr, " [%04X]=%04X", (uint16_t)(r.sp + i * 2), rd16(ss + i * 2));
-				fprintf(stderr, "\n");
-				if (r.bp) {
-					uint32_t bp = segOff(r.ss, r.bp);
-					fprintf(stderr, "[seekfail]   locals:");
-					for (int i = -4; i <= 8; i++)
-						fprintf(stderr, " %s%04X=%04X", i < 0 ? "-" : "+",
-						        (uint16_t)(i < 0 ? -i : i) * 2, rd16(bp + (int)(i * 2)));
-					fprintf(stderr, "\n");
-				}
-				uint32_t ds = segOff(r.ds, r.si);
-				fprintf(stderr, "[seekfail]   DS:SI:");
-				for (int i = 0; i < 8; i++) fprintf(stderr, " +%02X=%04X", i * 2, rd16(ds + i * 2));
-				fprintf(stderr, "\n");
-				uint32_t dd = segOff(r.ds, r.di);
-				fprintf(stderr, "[seekfail]   DS:DI:");
-				for (int i = 0; i < 8; i++) fprintf(stderr, " +%02X=%04X", i * 2, rd16(dd + i * 2));
-				fprintf(stderr, "\n");
-				// The instruction pipe shows the guest walking through a region filled with
-				// 0x15 bytes (05 15 15 = add ax,1515), so dump the code area and the filler.
-				{
-					const uint32_t csla = segOff(cpu.r.cs, (uint16_t)cpu.ip);
-					fprintf(stderr, "[seekfail]   bytes at CS:IP-0x40:");
-					for (int i = -0x40; i < 0x20; i += 2) fprintf(stderr, " %02X%02X", cpu.readMem8(csla + i), cpu.readMem8(csla + i + 1));
-					fprintf(stderr, "\n");
-					// STJR86_WWATCH post-mortem: final content of the window plus the last
-					// writes into it (newest last) — shows who clobbered an area the guest
-					// later executes or reads.
-					if (g_watchWrtAddr != 0xFFFFFFFFu) {
-						fprintf(stderr, "[seekfail]   window %05X..%05X content:", g_watchWrtAddr, g_watchWrtAddr + 31);
-						for (int i = 0; i < 32; i += 2) fprintf(stderr, " %02X%02X", cpu.readMem8(g_watchWrtAddr + i), cpu.readMem8(g_watchWrtAddr + i + 1));
-						fprintf(stderr, "\n");
-						const uint32_t tot = g_watchWrtRingN < WWATCH_RING ? g_watchWrtRingN : WWATCH_RING;
-						fprintf(stderr, "[seekfail]   last %u of %u writes into the window:\n", tot, g_watchWrtHits);
-						for (uint32_t k = 0; k < tot; k++) {
-							const uint32_t i = (g_watchWrtRingN + k) % WWATCH_RING;
-							const WWatchHit &h = g_watchWrtRing[i];
-							fprintf(stderr, "[seekfail]     wwatch#%u: write%d %05X = %08X from %04X:%04X [%02X %02X %02X %02X %02X %02X] AX=%04X CX=%04X DX=%04X SI=%04X DI=%04X BP=%04X DS=%04X ES=%04X SP=%04X\n",
-									h.n, h.size, h.addr, h.v, h.cs, h.ip, h.op[0], h.op[1], h.op[2], h.op[3], h.op[4], h.op[5],
-									h.ax, h.cx, h.dx, h.si, h.di, h.bp, h.ds, h.es, h.sp);
-						}
-						fflush(stderr);
-					}
-					// Byte histogram of the 64K segment: is it code or filler?
-					int hist[256];
-					for (int i = 0; i < 256; i++) hist[i] = 0;
-					const uint32_t sa = segOff(0x1D3A, 0);
-					for (uint32_t i = 0; i < 0x10000; i++) hist[cpu.readMem8(sa + i)]++;
-					fprintf(stderr, "[seekfail]   seg 1D3A byte histogram (top): ");
-					for (int k = 0; k < 6; k++) {
-						int best = -1, bv = -1;
-						for (int i = 0; i < 256; i++) if (hist[i] > bv) { bv = hist[i]; best = i; }
-						fprintf(stderr, "%02X:%d ", best, bv);
-						hist[best] = 0;
-					}
-					fprintf(stderr, "\n");
-				}
-				// Which files does the game have open right now?
-				for (int i = 3; i < 32; i++) {
-					if (!_sft[i].used) continue;
-					int hh = -1;
-					for (int j = 0; j < 32; j++) if (_handle[j] == i) { hh = j; break; }
-					fprintf(stderr, "[seekfail]   sft slot %d handle %d iso=%d size=%u off=%u name=%s\n",
-					        i, hh, (int)_sft[i].iso, _sft[i].size, _sft[i].offset, _sft[i].name.c_str());
-				}
-			}
 		}
 		return true;
 	}
@@ -1730,10 +1605,10 @@ bool Stjr86Kernel::int21(Stjr86Cpu &cpu) {
 	case 0x59: r.ax = _errlevel; r.bx = 0; r.cx = 0; r.dx = 0; return true;
 	case 0x4D: cpu.setAl(_errlevel); setCF(_errlevel != 0); return true;
 	case 0x4C:
-		if (getenv("STJR_DEBUG")) fprintf(stderr, "[INT 21h AH=4C] at CS:IP=%04X:%04X al=%02X\n", _cpu->r.cs, (uint16_t)_cpu->ip, cpu.al());
+		debug("[INT 21h AH=4C] at CS:IP=%04X:%04X al=%02X\n", _cpu->r.cs, (uint16_t)_cpu->ip, cpu.al());
 		_exitCode = cpu.al(); _terminated = true; cpu.halted = true; return true;    // Terminate
 	case 0x20:
-		if (getenv("STJR_DEBUG")) fprintf(stderr, "[INT 21h AH=20] at CS:IP=%04X:%04X\n", _cpu->r.cs, (uint16_t)_cpu->ip);
+		debug("[INT 21h AH=20] at CS:IP=%04X:%04X\n", _cpu->r.cs, (uint16_t)_cpu->ip);
 		_exitCode = 0; _terminated = true; cpu.halted = true; return true;
 	default:
 		snprintf(_lastUnknown, sizeof _lastUnknown, "INT21 AH=%02X", ah);
@@ -2097,7 +1972,7 @@ bool Stjr86Kernel::int10(Stjr86Cpu &cpu) {
 		uint16_t mode = (uint8_t)(r.ax & 0xFF);
 		bool clearmem = true;
 		if (mode & 0x80) { clearmem = false; mode -= 0x80; }   // AL bit 7: keep memory
-		if (getenv("STJR_DEBUG")) fprintf(stderr, "[int10-mode] AL=%02X clearmem=%d\n", (int)mode, (int)clearmem);
+		debug("[int10-mode] AL=%02X clearmem=%d\n", (int)mode, (int)clearmem);
 		if (mode == 0x13) { vgaSetMode13(clearmem); return true; }
 		if (mode <= 0x13) { vgaSetModeGeneric(mode, clearmem); return true; }
 		return false;                                      // SVGA modes (>0x13) unsupported
@@ -2272,20 +2147,10 @@ bool Stjr86Kernel::interrupt(int vec, Stjr86Cpu &cpu) {
 	_vecHist[_lastKey]++;
 	if (vec == 0x20) {
 		_exitCode = 0; _terminated = true; cpu.halted = true;
-		if (getenv("STJR_DEBUG")) fprintf(stderr, "[INT 20h] at CS:IP=%04X:%04X\n", cpu.r.cs, (uint16_t)cpu.ip);
+		debug("[INT 20h] at CS:IP=%04X:%04X\n", cpu.r.cs, (uint16_t)cpu.ip);
 		return true;
 	}
 	if (modelled(vec, ah)) {
-		// Oracle diff: emit the same field layout as the patched-DOSBox trace
-		// (`# SYS <seq> vec=NN at CS:IP IN AX BX CX DX SI DI BP SP DS ES SS FLAGS OUT ...`).
-		const bool sysTrace = getenv("STJR86_SYSTRACE") != nullptr;
-		uint16_t sin[12], eout[12];
-		uint16_t sCs = cpu.r.cs, sIp = (uint16_t)cpu.ip;
-		if (sysTrace) {
-			sin[0] = cpu.r.ax; sin[1] = cpu.r.bx; sin[2] = cpu.r.cx; sin[3] = cpu.r.dx;
-			sin[4] = cpu.r.si; sin[5] = cpu.r.di; sin[6] = cpu.r.bp; sin[7] = cpu.r.sp;
-			sin[8] = cpu.r.ds; sin[9] = cpu.r.es; sin[10] = cpu.r.ss; sin[11] = cpu.flags;
-		}
 		bool h = (vec == 0x21) ? int21(cpu)
 		     : (vec == 0x67) ? emsInterrupt(cpu)
 		     : (vec == 0x33) ? int33(cpu)
@@ -2293,19 +2158,8 @@ bool Stjr86Kernel::interrupt(int vec, Stjr86Cpu &cpu) {
 		     : (vec == 0x16) ? int16(cpu)
 		     : (vec == 0x15) ? int15(cpu) : false;
 		dosExit(cpu);
-		if (sysTrace) {
-			eout[0] = cpu.r.ax; eout[1] = cpu.r.bx; eout[2] = cpu.r.cx; eout[3] = cpu.r.dx;
-			eout[4] = cpu.r.si; eout[5] = cpu.r.di; eout[6] = cpu.r.bp; eout[7] = cpu.r.sp;
-			eout[8] = cpu.r.ds; eout[9] = cpu.r.es; eout[10] = cpu.r.ss; eout[11] = cpu.flags;
-			fprintf(stderr, "# SYS %llu vec=%02X at %04X:%04X IN %04X %04X %04X %04X %04X %04X %04X %04X %04X %04X %04X %04X OUT %04X %04X %04X %04X %04X %04X %04X %04X %04X %04X %04X %04X%s\n",
-			        (unsigned long long)cpu.traceSeq, vec, sCs, sIp,
-			        sin[0], sin[1], sin[2], sin[3], sin[4], sin[5], sin[6], sin[7], sin[8], sin[9], sin[10], sin[11],
-			        eout[0], eout[1], eout[2], eout[3], eout[4], eout[5], eout[6], eout[7], eout[8], eout[9], eout[10], eout[11],
-			        h ? "" : " UNHANDLED");
-		}
 		if (!h) { _resync = true; _resyncs++; }   // e.g. an INT 21h AH we fall through on
-		if (getenv("STJR_DEBUG"))
-			fprintf(stderr, "[svc] @%llu INT %02X AH=%02X -> AX=%04X BX=%04X DX=%04X CF=%d %s\n",
+		debug("[svc] @%llu INT %02X AH=%02X -> AX=%04X BX=%04X DX=%04X CF=%d %s\n",
 			        (unsigned long long)cpu.traceSeq, vec, ah, cpu.r.ax, cpu.r.bx, cpu.r.dx,
 			        (int)(cpu.flags & 1), h ? "" : "(UNHANDLED)");
 		return true;
@@ -2563,18 +2417,6 @@ bool Stjr86Kernel::emmOpenDevice(const std::string &name, uint16_t *handle) {
 // dispatch still performs the IRET, and the driver re-syncs from the oracle.
 bool Stjr86Kernel::emsInterrupt(Stjr86Cpu &cpu) {
 	Reg16 &r = cpu.r;
-	const bool emsTrace = getenv("STJR86_EMSTRACE") != nullptr;
-	struct EmsTraceOut {
-		Stjr86Cpu *c;
-		bool on;
-		uint16_t ax, bx, cx, dx;
-		uint32_t esdi;
-		~EmsTraceOut() {
-			if (on)
-				fprintf(stderr, "[ems] IN AX=%04X BX=%04X CX=%04X DX=%04X ES:DI=%06X | OUT AH=%02X AL=%02X BX=%04X CX=%04X DX=%04X\n",
-				        ax, bx, cx, dx, esdi, c->ah(), c->al(), c->r.bx, c->r.cx, c->r.dx);
-		}
-	} eto{&cpu, emsTrace, r.ax, r.bx, r.cx, r.dx, segOff(r.es, r.di) & 0xFFFFFFu};
 	switch (cpu.ah()) {
 	case 0x40:		cpu.setAh((uint8_t)(EMM_NO_ERROR)); break;			// Get Status
 	case 0x41:		r.bx = 0xE000; cpu.setAh((uint8_t)(EMM_NO_ERROR)); break;	// Get PageFrame Segment
@@ -2692,101 +2534,11 @@ void Stjr86Kernel::pushKey(uint16_t sc) { _kbd.pushKey((uint8_t)sc); }
 // and +9, and MPU401 itself lives at 0x330/0x331.
 // ---------------------------------------------------------------------------
 
-// --- STJR86_AUDIO_TRACE ------------------------------------------------------
-// STJR86_AUDIO_TRACE=/abs/path.txt logs a decoded, timestamped timeline of every
-// guest access to audio-relevant I/O: 8237 DMA controller (+page regs), PIT,
-// speaker PPI (0x61), PIC, SB16 (0x220-0x22f) and MPU-401 (0x330/0x331), plus
-// pseudo-events from the SB DMA engine.  Used to diagnose silent-audio bugs from
-// the real handshake: what the game polled, what we returned, where it gave up.
-// MPU-401 reads are capped at 200 lines (a GM probe can poll >100k times); the
-// whole trace caps at 50000 lines.
-FILE *Stjr86Kernel::g_audioTrace = nullptr;
-bool Stjr86Kernel::g_audioTraceTried = false;
-int Stjr86Kernel::g_audioTraceLines = 0;
-int Stjr86Kernel::g_mpuTraceReads = 0;
-
-void Stjr86Kernel::audioTraceInit() {
-	if (!g_audioTraceTried) {
-		g_audioTraceTried = true;
-		if (const char *p = getenv("STJR86_AUDIO_TRACE")) g_audioTrace = fopen(p, "wb");
-	}
-}
-
-bool Stjr86Kernel::audioTraceable(uint16_t p) {
-	if (p <= 0x0f) return true;                                     // 8237 ctrl 0
-	if (p >= 0x81 && p <= 0x8f) return true;                        // DMA page regs / ctrl 1 status
-	if (p >= 0xc0 && p <= 0xcf) return true;                        // 8237 ctrl 1 addr/count
-	if (p == 0xd4 || p == 0xd6) return true;                        // ctrl 1 flip-flop/mask
-	if (p == 0x61) return true;                                     // speaker gate (PPI)
-	if (p >= 0x40 && p <= 0x43) return true;                        // PIT
-	if (p == 0x20 || p == 0x21 || p == 0xa0 || p == 0xa1) return true;  // PIC (EOI/IMR)
-	if (p >= 0x220 && p <= 0x22f) return true;                      // SB16
-	if (p >= 0x330 && p <= 0x331) return true;                      // MPU-401
-	return false;
-}
-
-const char *Stjr86Kernel::audioPortName(uint16_t p) {
-	switch (p) {
-	case 0x000: return "DMA_ADDR0";  case 0x001: return "DMA_CNT0";
-	case 0x002: return "DMA_ADDR1";  case 0x003: return "DMA_CNT1";
-	case 0x004: return "DMA_ADDR2";  case 0x005: return "DMA_CNT2";
-	case 0x006: return "DMA_ADDR3";  case 0x007: return "DMA_CNT3";
-	case 0x008: return "DMA_STATUS"; case 0x009: return "DMA_REQ";
-	case 0x00A: return "DMA_MASK";   case 0x00B: return "DMA_MODE";
-	case 0x00C: return "DMA_FFCLR";  case 0x00D: return "DMA_MSTRCLR";
-	case 0x00E: return "DMA_PRESET"; case 0x00F: return "DMA_INTAB";
-	case 0x081: return "DMA_PAGE2";  case 0x082: return "DMA_PAGE3"; case 0x083: return "DMA_PAGE1";
-	case 0x088: return "DMA16_STAT"; case 0x089: return "DMA_PAGE6"; case 0x08A: return "DMA_PAGE7";
-	case 0x08B: return "DMA_PAGE5";  case 0x087: return "DMA16_CLR";
-	case 0x0C4: return "D16_ADDR5";  case 0x0C5: return "D16_CNT5";
-	case 0x0C6: return "D16_ADDR6";  case 0x0C7: return "D16_CNT6";
-	case 0x0C8: return "D16_ADDR7";  case 0x0C9: return "D16_CNT7";
-	case 0x0D4: return "D16_FFCLR";  case 0x0D6: return "D16_MASK";
-	case 0x061: return "PPI_SPKR";
-	case 0x040: return "PIT_C0"; case 0x041: return "PIT_C1"; case 0x042: return "PIT_C2"; case 0x043: return "PIT_CTL";
-	case 0x020: return "PIC_CMD"; case 0x021: return "PIC_IMR"; case 0x0A0: return "PIC2_CMD"; case 0x0A1: return "PIC2_IMR";
-	case 0x220: return "SB_WR0?";
-	case 0x222: return "SB_DSP_WR"; case 0x223: return "SB_DSP_WR";
-	case 0x224: return "SB_MIX_IDX"; case 0x225: return "SB_MIX_DAT"; case 0x226: return "SB_DSP_RESET";
-	case 0x22A: return "SB_DSP_DATA"; case 0x22C: return "SB_DSP_C/WST"; case 0x22D: return "SB_DSP_WR";
-	case 0x22E: return "SB_DSP_RSTA"; case 0x22F: return "SB_DSP_ACK16";
-	case 0x330: return "MPU_DATA"; case 0x331: return "MPU_CMD";
-	default: return "?";
-	}
-}
-
-void Stjr86Kernel::audioTraceLog(long tms, uint16_t port, uint8_t val, bool write) {
-	if (!g_audioTrace || g_audioTraceLines >= 50000) return;
-	if ((port == 0x330 || port == 0x331) && (!write || port == 0x330)) {
-		if (g_mpuTraceReads >= 200) {
-			if (g_mpuTraceReads == 200) {
-				g_mpuTraceReads++;
-				fprintf(g_audioTrace, "t=%7ld    MPU access trace suppressed after 200\n", tms);
-			}
-			return;
-		}
-		g_mpuTraceReads++;
-	}
-	fprintf(g_audioTrace, "t=%7ld %c %03X %-13s val=%02X\n", tms, write ? 'W' : 'R', port,
-	        audioPortName(port), val);
-	g_audioTraceLines++;
-	if ((g_audioTraceLines & 255) == 0) fflush(g_audioTrace);
-}
-
-void Stjr86Kernel::audioTraceMsg(long tms, const char *fmt, ...) {
-	if (!g_audioTrace || g_audioTraceLines >= 50000) return;
-	fprintf(g_audioTrace, "t=%7ld *** ", tms);
-	va_list ap; va_start(ap, fmt); vfprintf(g_audioTrace, fmt, ap); va_end(ap);
-	fputc('\n', g_audioTrace);
-	g_audioTraceLines++;
-	fflush(g_audioTrace);
-}
-
-// --- MPU-401 stub when MIDI is disabled (STJR86_MPU unset) --------------------
+// --- MPU-401 stub when MIDI is disabled --------------------
 // The kernel itself answers 0x330/0x331 here.  It used to return a *constant*
 // 0xbf/0xfe, which BREAKS the game's MIDI probe: the probe writes 0xFF (reset)
 // to 0x331 and then polls status until an ACK (0xFE) is pending on the data
-// port.  The trace (STJR86_AUDIO_TRACE) shows exactly 2^17 status reads and a
+// port.  The trace showed exactly 2^17 status reads and a
 // timeout - and immediately afterwards the game writes 0xD3 (speaker off),
 // resets the DSP and never touches SB16 again: the whole audio stack went down
 // with the MIDI probe (silent Interplay logo).  The glue MPU-401 in stjr86emu
@@ -2936,7 +2688,6 @@ void Stjr86Kernel::sbFinishReset() {
 	if (_sb.outUsed < 64) { _sb.outQueue[(_sb.outPos + _sb.outUsed) & 63] = 0xaa; _sb.outUsed++; }
 	_sb.dspState = 0;
 	_sb.resetWait = 0;
-	if (g_audioTrace) audioTraceMsg((long)_vga.hostMs, "SB-DSP-RESET done, 0xaa queued");
 }
 
 /* advance the deferred event; called from the ports a DSP driver polls */
@@ -2981,13 +2732,7 @@ void Stjr86Kernel::sbDmaStart(int dmaMode, uint32_t length, bool autoinit, bool 
 	_dspDma.fracAcc = 0;
 	// Clear DMA mask so we can read from the channel.
 	dmaClearMask(_dspDma.dmaChan);
-	if (g_audioTrace)
-		audioTraceMsg((long)_vga.hostMs,
-		              "SB-DMA-START chan=%d mode=%d len=%u auto=%d stereo=%d sign=%d freq=%d lin=%06X page=%02X cnt=%u",
-		              _dspDma.dmaChan, dmaMode, length, (int)autoinit, (int)stereo, (int)sign,
-		              _dspDma.freq, dmaLinear(_dspDma.dmaChan), _dma.ch[_dspDma.dmaChan].page,
-		              _dma.ch[_dspDma.dmaChan].currCnt);
-	if (getenv("STJR_DEBUG")) fprintf(stderr,
+	debug(
 	    "[sb-dma-start] mode=%d len=%u auto=%d stereo=%d sign=%d freq=%d rate=%d\n",
 	    dmaMode, length, (int)autoinit, (int)stereo, (int)sign, _dspDma.freq, _dspDma.rate);
 }
@@ -3007,9 +2752,6 @@ void Stjr86Kernel::sbAudioDrain(uint64_t hostMs) {
 	if (want == 0) return;
 	int chan = _dspDma.dmaChan;
 	uint32_t lin = dmaLinear(chan);
-	if (g_audioTrace)
-		audioTraceMsg((long)_vga.hostMs, "SB-DMA-DRAIN chan=%d n=%u lin=%06X left=%u",
-		              chan, (unsigned)want, lin, _dspDma.left - (unsigned)want);
 	if (_dspDma.dmaMode == 3) {
 		// 16-bit DMA: want = number of 16-bit words (samples).  Bytes to read = 2*want.
 		for (uint32_t i = 0; i < want; i++) {
@@ -3033,8 +2775,7 @@ void Stjr86Kernel::sbAudioDrain(uint64_t hostMs) {
 		// transfer completes; drivers poll port 0x08 bit 5 as a DMA-complete check
 		// when they do not trust the IRQ).  Cleared by a write to port 0x08.
 		_dma.status |= (uint8_t)((1u << (chan & 3)) | (1u << (4 + (chan & 3))));
-		if (g_audioTrace) audioTraceMsg((long)_vga.hostMs, "SB-DMA-DONE chan=%d IRQ7 raised status=%02X", chan, _dma.status);
-		// DOSBox: raise IRQ7 (SB_RaiseIRQ(8) for 8-bit, SB_RaiseIRQ(16) for 16-bit)
+			// DOSBox: raise IRQ7 (SB_RaiseIRQ(8) for 8-bit, SB_RaiseIRQ(16) for 16-bit)
 		if (_dspDma.dmaMode >= 3) { if (!_dspDma.irq16) { _dspDma.irq16 = true; _sb.pending16 = true; _cpu->injectInterrupt(0x0f); } }
 		else                       { if (!_dspDma.irq8)  { _dspDma.irq8  = true; _sb.pending8  = true; _cpu->injectInterrupt(0x0f); } }
 		if (_dspDma.autoinit) {
@@ -3043,7 +2784,7 @@ void Stjr86Kernel::sbAudioDrain(uint64_t hostMs) {
 			_dspDma.mode = 0;     // MODE_NONE
 			_dspDma.dmaMode = 0;
 		}
-		if (getenv("STJR_DEBUG")) fprintf(stderr, "[sb-dma-done] IRQ7 raised (left=0, auto=%d)\n", (int)_dspDma.autoinit);
+		debug("[sb-dma-done] IRQ7 raised (left=0, auto=%d)\n", (int)_dspDma.autoinit);
 	}
 }
 
@@ -3110,16 +2851,16 @@ void Stjr86Kernel::sbDspDoCommand(uint8_t cmd, const uint8_t *args, int nargs) {
 		break;
 	case 0x40:                                    // Set Timeconstant
 		_dspDma.freq = 1000000 / (256 - args[0]);
-		if (getenv("STJR_DEBUG")) fprintf(stderr, "[sb-freq] cmd=0x40 tc=%u freq=%d\n", args[0], _dspDma.freq);
+		debug("[sb-freq] cmd=0x40 tc=%u freq=%d\n", args[0], _dspDma.freq);
 		if (_dspDma.mode != 0 && _dspDma.autoinit) sbDmaStart(_dspDma.dmaMode, _dspDma.total, _dspDma.autoinit, _dspDma.stereo, _dspDma.sign);
 		break;
 	case 0x41: case 0x42:                         // Set output/input sample rate (SB16)
 		_dspDma.freq = (args[0] << 8) | args[1];
-		if (getenv("STJR_DEBUG")) fprintf(stderr, "[sb-freq] cmd=0x%02X freq=%d\n", cmd, _dspDma.freq);
+		debug("[sb-freq] cmd=0x%02X freq=%d\n", cmd, _dspDma.freq);
 		break;
 	case 0x48:                                    // Set DMA block size (SB16)
 		_dspDma.total = 1 + args[0] + (args[1] << 8);
-		if (getenv("STJR_DEBUG")) fprintf(stderr, "[sb-blocksize] total=%u\n", _dspDma.total);
+		debug("[sb-blocksize] total=%u\n", _dspDma.total);
 		break;
 	case 0x74: case 0x76: case 0x16:              // ADPCM (we don't decode; just consume bytes)
 		sbDmaStart(2, 1 + args[0] + (args[1] << 8), false, false, false);
@@ -3176,7 +2917,7 @@ void Stjr86Kernel::sbDspDoWrite(uint8_t val) {
 		_sb.cmdLen = sb16CmdLen[val];
 		_sb.inPos = 0;
 		if (!_sb.cmdLen) {
-			if (getenv("STJR_DEBUG")) fprintf(stderr, "[dsp-cmd] %02X (no args)\n", val);
+			debug("[dsp-cmd] %02X (no args)\n", val);
 			_sb.cmds++; _sb.dspCmd = 0; _sb.inPos = 0;
 			sbDspDoCommand(val, _sb.inData, 0);
 		}
@@ -3184,7 +2925,7 @@ void Stjr86Kernel::sbDspDoWrite(uint8_t val) {
 		if (_sb.inPos < 8) _sb.inData[_sb.inPos] = val;
 		_sb.inPos++;
 		if (_sb.inPos >= _sb.cmdLen) {
-			if (getenv("STJR_DEBUG")) fprintf(stderr, "[dsp-cmd] %02X args=[%02X %02X %02X]\n",
+			debug("[dsp-cmd] %02X args=[%02X %02X %02X]\n",
 			    _sb.dspCmd, _sb.inData[0], _sb.inData[1], _sb.inData[2]);
 			uint8_t c = _sb.dspCmd;
 			_sb.cmds++; _sb.dspCmd = 0; _sb.cmdLen = 0;
@@ -3196,9 +2937,6 @@ void Stjr86Kernel::sbDspDoWrite(uint8_t val) {
 
 uint8_t Stjr86Kernel::portRead(uint16_t port) {
 	uint8_t v = portReadRaw(port);
-	audioTraceInit();
-	if (g_audioTrace && audioTraceable(port))
-		audioTraceLog((long)_vga.hostMs, port, v, false);
 	return v;
 }
 
@@ -3287,9 +3025,6 @@ uint8_t Stjr86Kernel::portReadRaw(uint16_t port) {
 }
 
 void Stjr86Kernel::portWrite(uint16_t port, uint8_t val) {
-	audioTraceInit();
-	if (g_audioTrace && audioTraceable(port))
-		audioTraceLog((long)_vga.hostMs, port, val, true);
 	switch (port) {
 	case 0x021: _picImr[0] = val; return;   // write_data: irqs[i].masked = bit i
 	case 0x0a1: _picImr[1] = val; return;

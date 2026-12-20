@@ -6,26 +6,15 @@
 
 #include "stjr86.h"
 
-#include <cstdio>
+#include "common/debug.h"
 
 #include <cstdlib>
 #include <cstring>
-#include <cstdarg>
 
 namespace Startrek {
 
-bool g_logWrites = false;
-uint32_t g_watchWrtAddr = 0xFFFFFFFF;
-uint32_t g_watchWrtSize = 32;   // STJR86_WWATCH=<addr>[:<size>] - window width, default 32
-uint32_t g_watchWrtHits = 0;
-std::vector<std::tuple<uint32_t, int, uint32_t, uint16_t, uint16_t>> g_writes;
-
-// Standalone debug stub (ScummVM uses debug(); this is a printf for the test harness).
-static void debug(const char *fmt, ...) {
-	if (getenv("STJR_DEBUG")) {
-		va_list ap; va_start(ap, fmt); vfprintf(stderr, fmt, ap); fprintf(stderr, "\n"); va_end(ap);
-	}
-}
+uint64_t g_memWrites = 0;
+uint64_t g_portReads = 0;
 
 static bool parity8(uint8 v) { v ^= (uint8)(v >> 4); v ^= (uint8)(v >> 2); v ^= (uint8)(v >> 1); return (v & 1) == 0; }
 
@@ -63,75 +52,12 @@ uint16_t Stjr86Cpu::readMem16(uint32_t addr) const {
 uint32_t Stjr86Cpu::readMem32(uint32_t addr) const {
 	return (uint32)readMem16(addr) | ((uint32)readMem16(addr + 2) << 16);
 }
-bool g_imgWatch = false;
-uint8_t g_execPage[256];
-int g_readClobber = 0;
-bool g_allocTrace = false;
-uint32_t g_watchWval = 0xFFFFFFFF;
-uint32_t g_watchWvalLo = 0, g_watchWvalHi = 0;
-static uint32_t g_watchWvalHits = 0;
-uint64_t g_watchWrtCalls = 0;
-uint64_t g_portReads = 0;
-// Ring of the LAST writes into the STJR86_WWATCH window: the first hits are usually
-// the legitimate load, and the interesting one is whoever clobbers it afterwards.
-WWatchHit g_watchWrtRing[WWATCH_RING];
-uint32_t g_watchWrtRingN = 0;
-void Stjr86Cpu::logWatchWrite(uint32_t addr, int size, uint32_t v) {
-	g_watchWrtCalls++;
-	const uint32_t a = addr & 0xFFFFFu;
-	// STJR86_WVAL: value watch (see stjr86.h).  Reports stores of a chosen 16-bit value.
-	if (g_watchWval != 0xFFFFFFFFu && a >= g_watchWvalLo && a <= g_watchWvalHi) {
-		const uint16_t v16 = (uint16_t)g_watchWval;
-		const uint8_t lo = (uint8_t)v16, hi = (uint8_t)(v16 >> 8);
-		bool hit = false;
-		if (size >= 2) hit = ((uint16_t)v == v16);
-		else if (size == 1) {
-			const uint8_t b = (uint8_t)v;
-			if (b == lo && readMem8((a + 1) & 0xFFFFFu) == hi) hit = true;
-			if (b == hi && readMem8((a + 0xFFFFFu) & 0xFFFFFu) == lo) hit = true;
-		}
-		if (hit && ++g_watchWvalHits <= 60) {
-			const uint32_t cla = ((uint32_t)r.cs << 4) + (uint16_t)ip;
-			fprintf(stderr, "STJR86 wval#%u: write%d %05X = %08X (want %04X) from %04X:%04X [%02X %02X %02X %02X %02X %02X] (AX=%04X BX=%04X CX=%04X DX=%04X SI=%04X DI=%04X BP=%04X SP=%04X DS=%04X ES=%04X)\n",
-			        g_watchWvalHits, size, a, v, v16, r.cs, (uint16_t)ip,
-			        readMem8(cla), readMem8(cla + 1), readMem8(cla + 2), readMem8(cla + 3),
-			        readMem8(cla + 4), readMem8(cla + 5),
-			        r.ax, r.bx, r.cx, r.dx, r.si, r.di, r.bp, r.sp, r.ds, r.es);
-			fflush(stderr);
-		}
-	}
-	if (g_watchWrtAddr == 0xFFFFFFFFu)
-		return;
-	if (a < g_watchWrtAddr || a >= g_watchWrtAddr + g_watchWrtSize)
-		return;
-	g_watchWrtHits++;
-	const uint32_t i = g_watchWrtRingN % WWATCH_RING;
-	g_watchWrtRingN++;
-	WWatchHit &h = g_watchWrtRing[i];
-	h.n = g_watchWrtHits; h.addr = a; h.size = size; h.v = v;
-	h.cs = r.cs; h.ip = (uint16_t)ip; h.ds = r.ds; h.es = r.es; h.si = r.si; h.di = r.di;
-	h.bp = r.bp; h.ax = r.ax; h.cx = r.cx; h.dx = r.dx; h.sp = r.sp;
-	const uint32_t cla = ((uint32_t)r.cs << 4) + (uint16_t)ip;
-	for (int k = 0; k < 6; k++) h.op[k] = readMem8(cla + k);
-	// Print every hit for the first 250 (cheap post-mortem in the log itself).
-	if (g_watchWrtHits <= 250) {
-		fprintf(stderr, "STJR86 wwatch#%u: write%d %05X = %08X from %04X:%04X [%02X %02X %02X %02X %02X %02X] (AX=%04X BX=%04X CX=%04X DX=%04X SI=%04X DI=%04X BP=%04X DS=%04X ES=%04X)\n",
-			g_watchWrtHits, size, a, v, r.cs, (uint16_t)ip,
-			h.op[0], h.op[1], h.op[2], h.op[3], h.op[4], h.op[5],
-			r.ax, r.bx, r.cx, r.dx, r.si, r.di, r.bp, r.ds, r.es);
-		if ((g_watchWrtHits & 7) == 0)
-			fflush(stderr);
-	}
-}
-
 void Stjr86Cpu::writeMem8(uint32_t addr, uint8_t v) {
-	logWatchWrite(addr, 1, v);
-	if (g_logWrites) g_writes.push_back(std::make_tuple(addr & 0xFFFFFu, 1, (uint32_t)v, r.cs, (uint16_t)ip));
+	g_memWrites++;
 	_mem[emsXlat(addr & 0xFFFFFu)] = v;
 }
 void Stjr86Cpu::writeMem16(uint32_t addr, uint16_t v) {
-	logWatchWrite(addr, 2, v);
-	if (g_logWrites) g_writes.push_back(std::make_tuple(addr & 0xFFFFFu, 2, (uint32_t)v, r.cs, (uint16_t)ip));
+	g_memWrites++;
 	addr &= 0xFFFFF;
 	if ((addr & 0xFFFu) != 0xFFFu) {
 		uint32_t a = emsXlat(addr);
@@ -559,7 +485,6 @@ void Stjr86Cpu::run(uint64_t maxSteps) {
 bool Stjr86Cpu::step() {
 	if (halted) return false;
 	if (stepHook) stepHook(*this);
-	if (g_imgWatch) g_execPage[segOff(r.cs, ip) >> 12] = 1;   // STJR86_IMGWATCH code map
 	// Consume prefixes.
 	bool repNE = false;
 	bool hasRep = false;

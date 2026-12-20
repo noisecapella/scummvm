@@ -11,17 +11,6 @@
 //     0x3DA retrace wait loops see correct bit transitions.
 // M4+: input (IRQ1/INT 33h), fs (C:/D: mounts), audio (SB + PC speaker).
 
-#define FORBIDDEN_SYMBOL_EXCEPTION_FILE
-#define FORBIDDEN_SYMBOL_EXCEPTION_fopen
-#define FORBIDDEN_SYMBOL_EXCEPTION_fclose
-#define FORBIDDEN_SYMBOL_EXCEPTION_fwrite
-#define FORBIDDEN_SYMBOL_EXCEPTION_fprintf
-#define FORBIDDEN_SYMBOL_EXCEPTION_FPRINTF
-#define FORBIDDEN_SYMBOL_EXCEPTION_GETENV
-#define FORBIDDEN_SYMBOL_EXCEPTION_getenv
-#define FORBIDDEN_SYMBOL_EXCEPTION_stderr
-#define FORBIDDEN_SYMBOL_EXCEPTION_SNPRINTF
-#define FORBIDDEN_SYMBOL_EXCEPTION_STD_FIND
 
 #include "engines/startrek/stjr86.h"
 #include "engines/startrek/stjr86kern.h"
@@ -78,323 +67,25 @@ namespace Startrek {
 // We advance vga.hostMs proportionally within each frame so the retrace bit
 // at 0x3DA toggles at the right virtual times.
 static const double   FRAME_MS         = 1000.0 / 60.0;
-// Per-frame instruction CAP (and the VGA host-clock scale).  The frame loop
-// runs the guest in slices until it parks on the next tick, so this is a ceiling,
-// not a budget: a real 486 does far more than 50000 instructions per 16.6ms, and
-// the old fixed 50000 starved the guest when sound was on (the music driver
-// needed more per tick, so animation and the sequencer ran slow).  Tunable via
-// STJR86_INSTR; the frame loop also logs effective fps and instr/frame.
-static int g_instrPerFrame = 300000;
+// Per-frame instruction CAP. The frame loop runs the guest in slices until it
+// parks on the next tick, so this is a ceiling, not a budget: a real 486 does far
+// more than 50000 instructions per 16.6ms, and a fixed 50000 starved the guest
+// when sound was on (the music driver needed more per tick).
+static const int kInstrPerFrame = 300000;
 // VGA host-clock scale: instructions executed per FRAME_MS of retrace time.
 // Kept independent of the cap so the 0x3DA retrace bit still toggles at the
 // right virtual rate when the guest runs far less (or more) than the cap.
 static const int kVgaInstrPerFrame = 150000;
 
-// --- STJR86_STALL=1 ------------------------------------------------------------
-// Stall diagnostic.  When the guest goes quiet (black screen after the intro movie,
-// ~800 INT 21h calls in a whole minute) the frame loop reports nothing about *what the
-// guest is waiting on*.  This samples CS:IP as the CPU runs and, every few seconds,
-// prints the hot spots plus INT traffic, keyboard-ring, VGA and framebuffer state, so
-// the wait can be identified: an idle HLT loop (instr/frame ~ 0), a keyboard poll
-// (INT 16h AH=01 with an empty BDA ring), a retrace wait (0x3DA), a disk wait, ...
-// Everything here is inert unless STJR86_STALL is set in the environment.
-static bool g_stallDbg = false;
-static std::map<uint32_t, uint64_t> g_ipHist;   // (cs<<16)|ip -> samples
-static uint64_t g_ipSamples = 0;
-static uint64_t g_instrExec = 0;                // instructions actually run (cumulative)
-static uint64_t g_haltCount = 0;                // frames where the CPU parked on HLT
-static bool g_ramDumped = false;                // STJR86_RAMDUMP: dumped once
-static uint64_t g_fbNonzero = 0;                // non-zero bytes in the 320x200 fb
-static uint64_t g_stallLastInstr = 0, g_stallLastHalts = 0, g_stallLastSamples = 0;
-static uint64_t g_stallLastResync = 0;
-static std::map<uint32_t, uint64_t> g_stallLastVec;
-static uint64_t g_stallFrames = 0, g_stallLastFrames = 0;
-static uint32_t g_stallPalHash = 0;
-
-// Top-N scan over a counter map.  Deliberately not std::sort: pulling <algorithm>
-// into a ScummVM TU drags in headers that trip common/forbidden.h (std::rand).
-struct StallEntry { uint64_t count; uint32_t key; };
-
-static bool stallPickTop(const std::map<uint32_t, uint64_t> &m, const StallEntry *skip,
-                         int nskip, uint64_t &outCount, uint32_t &outKey) {
-	uint64_t best = 0;
-	bool found = false;
-	for (std::map<uint32_t, uint64_t>::const_iterator it = m.begin(); it != m.end(); ++it) {
-		if (!it->second) continue;
-		bool seen = false;
-		for (int i = 0; i < nskip; i++)
-			if (skip[i].key == it->first) { seen = true; break; }
-		if (seen) continue;
-		if (it->second > best) { best = it->second; outKey = it->first; found = true; }
-	}
-	outCount = best;
-	return found;
-}
-
-static void stallTopIps(Stjr86Cpu &cpu, int topN) {
-	const uint64_t den = g_ipSamples ? g_ipSamples : 1;
-	StallEntry picked[16];
-	int npick = 0;
-	for (int rank = 0; rank < topN && rank < 16; rank++) {
-		uint64_t c; uint32_t csip;
-		if (!stallPickTop(g_ipHist, picked, npick, c, csip)) break;
-		picked[npick].count = c; picked[npick].key = csip; npick++;
-		const uint16_t cs = (uint16_t)((csip >> 16) & 0xFFFF);
-		const uint16_t ip = (uint16_t)(csip & 0xFFFF);
-		const uint32_t la = cpu.segOff(cs, ip);
-		debug("  ip %04X:%04X (lin %06X)  %6.2f%% (%llu)  bytes %02X %02X %02X %02X",
-		      cs, ip, la, 100.0 * (double)c / (double)den, (unsigned long long)c,
-		      cpu.readMem8(la), cpu.readMem8(la + 1), cpu.readMem8(la + 2), cpu.readMem8(la + 3));
-	}
-}
-
-// --- STJR86_WATCH=<hex> ----------------------------------------------------------
-// Instruction pipe + register watchpoint.  The post-intro spin seeks DOS handle 0x18,
-// which the kernel never handed out (handles 5..11 are live, 12..31 free), so something
-// in the guest is inventing it.  This records the most recent instructions and reports
-// every instruction that *changes BX to the watched value*, which identifies the code
-// that loads the bogus handle.  Inert unless STJR86_WATCH is set.
-static uint32_t g_watchVal = 0xFFFFFFFF;
-struct StjrPipeEnt {
-	uint16_t cs, ip, ax, bx, cx, dx, si, di, bp, sp, ds, es, ss;
-	uint8_t fb;      // first fetched byte, recorded at the time (memory may change later)
-};
-static const uint32_t kStjrPipeSize = 65536;   // power of two
-static StjrPipeEnt g_stjrPipe[kStjrPipeSize];
-static uint32_t g_stjrPipePos = 0;
-static uint16_t g_watchPrevBx = 0xFFFF, g_watchPrevCs = 0, g_watchPrevIp = 0;
-static int g_watchHits = 0;
-static bool g_watchDumped = false;
-// The guest wandering into unfilled (0x15) memory is the root of the post-intro spin:
-// it slides over the filler (`15 15 15` = adc ax,1515h, with the occasional 43 = inc bx
-// that invents the bogus DOS handle) until it lands in a real `int 21h AH=42h` retry loop.
-// Count consecutive 0x15 fetches and, once a long slide is confirmed, dump the lead-up so
-// the very instruction that jumped into the hole is visible.
-static bool g_clobberDumped = false;
-static uint8_t g_run15Win[256];
-static uint32_t g_run15WinPos = 0, g_run15WinSum = 0;
-static bool g_run15Dumped = false;
-
-static void watchDumpPipe(Stjr86Cpu &cpu, uint32_t count, const char *tag) {
-	debug("STJR86 watch: %s (%u entries, oldest first):", tag, count);
-	for (uint32_t i = count; i > 0; i--) {
-		const uint32_t p = (g_stjrPipePos + kStjrPipeSize - i) & (kStjrPipeSize - 1);
-		const StjrPipeEnt &e = g_stjrPipe[p];
-		const uint32_t la = cpu.segOff(e.cs, e.ip);
-		debug("  %04X:%04X AX=%04X BX=%04X CX=%04X DX=%04X SI=%04X DI=%04X BP=%04X SP=%04X DS=%04X ES=%04X SS=%04X  %02X %02X %02X %02X%c",
-		      e.cs, e.ip, e.ax, e.bx, e.cx, e.dx, e.si, e.di, e.bp, e.sp, e.ds, e.es, e.ss,
-		      e.fb, cpu.readMem8(la + 1), cpu.readMem8(la + 2), cpu.readMem8(la + 3),
-		      e.fb == 0x15 ? '*' : ' ');
-	}
-}
-
-static void watchStep(Stjr86Cpu &cpu, Stjr86Kernel &kern) {
-	const uint16_t b16 = (uint16_t)g_watchVal;
-	StjrPipeEnt &ent = g_stjrPipe[g_stjrPipePos];
-	ent.cs = cpu.r.cs;
-	ent.ip = (uint16_t)cpu.ip;
-	ent.ax = cpu.r.ax;
-	ent.bx = cpu.r.bx;
-	ent.cx = cpu.r.cx;
-	ent.dx = cpu.r.dx;
-	ent.si = cpu.r.si;
-	ent.di = cpu.r.di;
-	ent.bp = cpu.r.bp;
-	ent.sp = cpu.r.sp;
-	ent.ds = cpu.r.ds;
-	ent.es = cpu.r.es;
-	ent.ss = cpu.r.ss;
-	g_stjrPipePos = (g_stjrPipePos + 1) & (kStjrPipeSize - 1);
-
-	// STJR86_ALLOC=1: trace the game's private heap manager.  It lives in segment 0x0D78
-	// (linear base 0xD780): F102 = alloc(size) returning a far pointer into one of the two
-	// heaps whose heads sit at DGROUP:5E9E/5EA0 (conventional, seg 0x9020) and 5EA2/5EA4
-	// (expanded, seg 0xE000); F1BE = free(farptr).  Those free-list links decide where the
-	// game's file-read buffers land, so a bogus link is what makes a movie read scribble on
-	// the game's own code.  This traces arguments in and pointers out.
-	if (g_allocTrace && cpu.r.cs == 0x0D78) {
-		const uint16_t ip16 = (uint16_t)cpu.ip;
-		// Free-list walk: F156 = `lds bx,[bx]` in alloc (reads the next link with DS),
-		// F20A = `mov ax,es:[bx]` in free (reads the next link with ES).  Logging the
-		// record being read plus its four words shows exactly which link goes bad.
-		if (ip16 == 0xF156 || ip16 == 0xF20A) {
-			const uint16_t seg = ip16 == 0xF156 ? cpu.r.ds : cpu.r.es;
-			const uint32_t lin = ((uint32_t)seg << 4) + cpu.r.bx;
-			fprintf(stderr, "STJR86 heap walk %s rec=%04X:%04X lin=%05X next=%04X:%04X size=%04X flag=%u ax=%04X dx=%04X\n",
-			        ip16 == 0xF156 ? "alloc" : "free ", seg, cpu.r.bx, lin,
-			        cpu.readMem16((lin + 2) & 0xFFFFFu), cpu.readMem16(lin & 0xFFFFFu),
-			        cpu.readMem16((lin + 4) & 0xFFFFFu), cpu.readMem16((lin + 6) & 0xFFFFFu),
-			        cpu.r.ax, cpu.r.dx);
-			fflush(stderr);
-		}
-		const uint16_t *argsAt = nullptr;
-		uint16_t argBase = 0;
-		bool isEntry = false;
-		if (ip16 == 0xF102 || ip16 == 0xF1BE) {          // routine entry: args above the lcall frame
-			argBase = (uint16_t)(cpu.r.sp + 6);
-			isEntry = true;
-		} else if (ip16 == 0xF1AB || ip16 == 0xF1BD || ip16 == 0xF295 || ip16 == 0xF2A4 || ip16 == 0xF2D2) {
-			argBase = (uint16_t)(cpu.r.bp + 6);
-		}
-		if (argBase) {
-			const uint16_t a0 = cpu.readMem16(cpu.segOff(cpu.r.ss, argBase));
-			const uint16_t a1 = cpu.readMem16(cpu.segOff(cpu.r.ss, argBase + 2));
-			const uint16_t rOff = cpu.readMem16(cpu.segOff(cpu.r.ss, (uint16_t)(cpu.r.sp + 2)));
-			const uint16_t rSeg = cpu.readMem16(cpu.segOff(cpu.r.ss, (uint16_t)(cpu.r.sp + 4)));
-			const char *what = ip16 == 0xF102 ? "alloc  in " : ip16 == 0xF1BE ? "free   in "
-		                       : ip16 == 0xF1AB ? "alloc  out" : ip16 == 0xF1BD ? "alloc  FAIL"
-		                       : ip16 == 0xF295 ? "free   out" : ip16 == 0xF2A4 ? "free2  out" : "free3  out";
-			if (isEntry)
-				fprintf(stderr, "STJR86 heap %s arg0=%04X arg1=%04X | sp=%04X bp=%04X ds=%04X es=%04X ret=%04X:%04X headA=%04X:%04X headB=%04X:%04X\n",
-				        what, a0, a1, cpu.r.sp, cpu.r.bp, cpu.r.ds, cpu.r.es, rSeg, rOff,
-				        cpu.readMem16(cpu.segOff(cpu.r.ds, 0x5E9E)), cpu.readMem16(cpu.segOff(cpu.r.ds, 0x5EA0)),
-				        cpu.readMem16(cpu.segOff(cpu.r.ds, 0x5EA2)), cpu.readMem16(cpu.segOff(cpu.r.ds, 0x5EA4)));
-			else
-				fprintf(stderr, "STJR86 heap %s arg0=%04X arg1=%04X | AX=%04X BX=%04X CX=%04X DX=%04X ds=%04X es=%04X sp=%04X\n",
-				        what, a0, a1, cpu.r.ax, cpu.r.bx, cpu.r.cx, cpu.r.dx, cpu.r.ds, cpu.r.es, cpu.r.sp);
-			fflush(stderr);
-			(void)argsAt;
-		}
-	}
-
-	// The kernel flagged a DOS file read whose destination sits inside the guest's own
-	// .EXE image: the guest is about to execute overwritten code.  Dump the instructions
-	// that led up to the read, which is where the bogus destination address was computed.
-	if (g_readClobber) {
-		g_readClobber = 0;
-		if (!g_clobberDumped) {
-			g_clobberDumped = true;
-			watchDumpPipe(cpu, 40000, "file read into program image - lead-up");
-		}
-	}
-
-	// Detect the slide into unfilled memory: the filler is mostly 0x15 (`adc ax,1515h`,
-	// 3 bytes) with the occasional 0x16/0x43/0x45/0x06 in it, so a strict "all 0x15" run
-	// never triggers.  Fire once 180 of the last 256 fetched bytes are 0x15, and dump the
-	// 400 instructions that led up to it - the last non-0x15 entry is the control transfer
-	// that left real code.
-	{
-		const uint8_t fb = cpu.readMem8(cpu.segOff(cpu.r.cs, (uint16_t)cpu.ip));
-		ent.fb = fb;
-		g_run15WinSum -= g_run15Win[g_run15WinPos];
-		g_run15Win[g_run15WinPos] = fb == 0x15 ? 1 : 0;
-		g_run15WinSum += g_run15Win[g_run15WinPos];
-		g_run15WinPos = (g_run15WinPos + 1) & 0xFF;
-		if (g_run15WinSum >= 180 && !g_run15Dumped) {
-			g_run15Dumped = true;
-			watchDumpPipe(cpu, 400, "guest entered unfilled 0x15 memory - lead-up");
-		}
-	}
-
-	// Only report transitions that are still in effect right before an INT 21h: BX as an
-	// arithmetic intermediate (adc/add) is noise, BX as a *DOS handle* is what matters.
-	const uint32_t nla0 = cpu.segOff(cpu.r.cs, (uint16_t)cpu.ip);
-	const bool beforeInt = cpu.readMem8(nla0) == 0xCD && cpu.readMem8(nla0 + 1) == 0x21;
-	if (beforeInt && cpu.r.bx == b16 && g_watchPrevBx != b16 && g_watchHits < 12) {
-		g_watchHits++;
-		const uint32_t la = cpu.segOff(g_watchPrevCs, g_watchPrevIp);
-		debug("STJR86 watch#%d: BX %04X -> %04X set by %04X:%04X bytes %02X %02X %02X %02X | AX=%04X CX=%04X DX=%04X SI=%04X DI=%04X BP=%04X DS=%04X ES=%04X SS=%04X SP=%04X",
-		      g_watchHits, g_watchPrevBx, cpu.r.bx, g_watchPrevCs, g_watchPrevIp,
-		      cpu.readMem8(la), cpu.readMem8(la + 1), cpu.readMem8(la + 2), cpu.readMem8(la + 3),
-		      cpu.r.ax, cpu.r.cx, cpu.r.dx, cpu.r.si, cpu.r.di, cpu.r.bp, cpu.r.ds, cpu.r.es,
-		      cpu.r.ss, cpu.r.sp);
-		// If the setting instruction was a load from [si+disp] / [di+disp] / [bp+disp],
-		// dump the record so we can see the whole table entry the handle came from.
-		const uint8_t op = cpu.readMem8(la);
-		const uint8_t rm = cpu.readMem8(la + 1);
-		if (op == 0x8B || op == 0x8A) {
-			const int mod = rm >> 6, reg = (rm >> 3) & 7, base = rm & 7;
-			int disp = 0;
-			if (mod == 0 && base == 6) disp = cpu.readMem16(la + 2);
-			else if (mod == 1) disp = (int8_t)cpu.readMem8(la + 2);
-			else if (mod == 2) disp = (int)cpu.readMem16(la + 2);
-			uint16_t segv = cpu.r.ds, off = 0;
-			switch (base) {
-			case 0: off = cpu.r.bx + cpu.r.si; break;
-			case 1: off = cpu.r.bx + cpu.r.di; break;
-			case 2: off = cpu.r.bp + cpu.r.si; segv = cpu.r.ss; break;
-			case 3: off = cpu.r.bp + cpu.r.di; segv = cpu.r.ss; break;
-			case 4: off = cpu.r.si; break;
-			case 5: off = cpu.r.di; break;
-			case 6: off = disp; disp = 0; break;
-			case 7: off = cpu.r.bx; break;
-			}
-			const uint32_t rl = cpu.segOff(segv, (uint16_t)(off + disp));
-			debug("STJR86 watch#%d:   load %04X:[SI=%04X DI=%04X BX=%04X base=%d disp=%d] -> lin %05X:",
-			      g_watchHits, segv, cpu.r.si, cpu.r.di, cpu.r.bx, base, disp, rl);
-			for (int row = 0; row < 2; row++) {
-				debug("    %05X:", rl - 8 + row * 16);
-				for (int c = 0; c < 16; c++) debug(" %02X", cpu.readMem8(rl - 8 + row * 16 + c));
-				debug("\n");
-			}
-		}
-	}
-	g_watchPrevBx = cpu.r.bx;
-	g_watchPrevCs = cpu.r.cs;
-	g_watchPrevIp = (uint16_t)cpu.ip;
-
-	// Dump the lead-up once, at the first failed seek, so we can read the pipe backwards
-	// to the instruction that produced the handle.
-	if (!g_watchDumped && kern.seekFailDiagCount() > 0) {
-		g_watchDumped = true;
-		watchDumpPipe(cpu, 1500, "first failed seek seen - instruction pipe");
-	}
-}
-
-static void stallReport(Stjr86Cpu &cpu, Stjr86Kernel &kern, const char *tag) {
-	const uint64_t dInstr = g_instrExec - g_stallLastInstr;
-	const uint64_t dFrames = g_stallFrames - g_stallLastFrames ? g_stallFrames - g_stallLastFrames : 1;
-	debug("STJR86 stall[%s]: instr %llu/frame of budget %d | halts %llu | samples %llu | fb nonzero bytes %llu | resync %llu | lastUnknown=[%s]",
-	      tag, (unsigned long long)(dInstr / dFrames), g_instrPerFrame,
-	      (unsigned long long)(g_haltCount - g_stallLastHalts),
-	      (unsigned long long)(g_ipSamples - g_stallLastSamples),
-	      (unsigned long long)g_fbNonzero,
-	      (unsigned long long)kern.resyncCount(), kern.lastUnknown());
-	g_stallLastInstr = g_instrExec; g_stallLastHalts = g_haltCount;
-	g_stallLastSamples = g_ipSamples; g_stallLastResync = kern.resyncCount();
-	g_stallLastFrames = g_stallFrames;
-
-	// INT traffic, delta over the report window: this is what the guest is asking for.
-	// Delta the kernel's vec/AH histogram so the report shows current traffic, not totals.
-	std::map<uint32_t, uint64_t> dvec;
-	const std::map<uint32_t, uint64_t> &vh = kern.vecHist();
-	for (std::map<uint32_t, uint64_t>::const_iterator it = vh.begin(); it != vh.end(); ++it) {
-		std::map<uint32_t, uint64_t>::const_iterator p = g_stallLastVec.find(it->first);
-		const uint64_t d = it->second - (p == g_stallLastVec.end() ? 0 : p->second);
-		if (d) dvec[it->first] = d;
-	}
-	StallEntry picked[16];
-	int npick = 0;
-	for (int rank = 0; rank < 12 && rank < 16; rank++) {
-		uint64_t c; uint32_t k;
-		if (!stallPickTop(dvec, picked, npick, c, k)) break;
-		picked[npick].count = c; picked[npick].key = k; npick++;
-		debug("  int %02Xh AH=%02X  %llu calls", k & 0xFF, (k >> 8) & 0xFF, (unsigned long long)c);
-	}
-	g_stallLastVec = vh;
-
-	// Guest-side input + video state: an empty ring with a hot INT 16h AH=01 means the
-	// guest is waiting for a key the host never delivered.
-	StjrKbd &kb = kern.kbd();
-	debug("  kbd ring head=%d tail=%d p60=%02X st64=%02X cmd=%d active=%d | int16=%llu int10=%llu int33=%llu int21=%llu int2f=%llu",
-	      (int)kb.ringHead(), (int)kb.ringTail(), kb.port60(), kb.status64(), (int)kb.command(),
-	      (int)kb.active(),
-	      (unsigned long long)kern.callCount(0x16), (unsigned long long)kern.callCount(0x10),
-	      (unsigned long long)kern.callCount(0x33), (unsigned long long)kern.callCount(0x21),
-	      (unsigned long long)kern.callCount(0x2F));
-	debug("  vga mode=0x%02X cols=%d lines=%d mouse=(%.0f,%.0f) btn=%02X palHash=%08X",
-	      (int)cpu.readMem8(0x449), (int)cpu.readMem16(0x44A), (int)cpu.readMem16(0x484),
-	      kern.mX(), kern.mY(), kern.mButtons(), g_stallPalHash);
-	stallTopIps(cpu, 10);
-}
+static uint64_t instrExec = 0;  // cumulative instructions run (fps report)
 
 // ScummVM's mixer output sample rate (fetched at init). Audio streams are fed at
 // THIS rate so ScummVM's channel resampler (low-quality linear) never has to
 // resample them. Resampling the MT-32 stream (native ~32000 Hz) down to the mixer
 // rate introduced broadband aliasing that sounded like garble/distortion; feeding
 // at the mixer rate lets mt32emu (which has a high-quality SampleRateConverter)
-// do the conversion and eliminates the artifact. Overridable via STJR86_MIXRATE.
-static int g_mixerRate = 22050;
+// do the conversion and eliminates the artifact.
+static int mixerRate = 22050;
 
 // Band-limited (Lanczos3) resampler used to feed the SB + PC-speaker stream to the
 // mixer at the mixer's output rate. ScummVM's per-channel resampler is plain linear
@@ -448,8 +139,8 @@ struct StjrSincResampler {
 // result. MT-32 music is modest (peak ~12k) but SB digital SFX sit near full
 // scale, so SB+OPL+MT-32 summed together overflowed int16 -> hard clipping on
 // the live mix (harsh fuzz on music AND effects). Giving every stream a common
-// headroom factor keeps the sum in range. Overridable via STJR86_VOL.
-static int g_streamVol = 150;
+// headroom factor keeps the sum in range.
+static const int kStreamVol = 150;
 
 // Known BIOS_DEFAULT_*_LOCATION addresses (DOSBox's include/bios.h): when the
 // game does a FAR CALL into these (e.g. vec 8's IVT target at F000:FEA5),
@@ -589,9 +280,6 @@ static void stjrInjectIrq(Stjr86Cpu &cpu, uint8_t vec) {
 // kernel's irq1() tracks the 0xE0 prefix via flags3 bit 1.
 static void hostKey(Stjr86Cpu &cpu, Stjr86Kernel &kern, Common::KeyCode kc, bool down) {
 	uint16_t sc16 = keycodeToATScan(kc);
-	if (g_stallDbg)
-		debug("STJR86 kbd: kc=%d %s -> sc=%04X %s (ring head=%d tail=%d)", (int)kc, down ? "down" : "up",
-		      sc16, sc16 == 0 ? "UNMAPPED" : "", (int)kern.kbd().ringHead(), (int)kern.kbd().ringTail());
 	if (sc16 == 0) return;   // unmapped
 	uint8_t hi = (uint8_t)(sc16 >> 8);
 	uint8_t lo = (uint8_t)(sc16 & 0xFF);
@@ -606,7 +294,7 @@ static void hostKey(Stjr86Cpu &cpu, Stjr86Kernel &kern, Common::KeyCode kc, bool
 }
 
 // Run up to maxInstr instructions, advancing the VGA host clock proportionally
-// to the frame's running instruction total (same g_instrPerFrame scale as before;
+// to the frame's running instruction total (same kInstrPerFrame scale;
 // the retrace status wraps, so overshoot past FRAME_MS is harmless).  Tracks the
 // span of linear IPs executed so the frame loop can tell a busy-wait loop (a
 // handful of bytes, e.g. polling the BIOS tick counter at 0x46C) from real work.
@@ -645,21 +333,18 @@ static int runSlice(Stjr86Cpu &cpu, Stjr86Kernel &kern, double frameStartMs,
 				continue;
 			}
 		}
-		if (g_stallDbg && (n & 0x3FF) == 0)
-			g_ipHist[((uint32_t)cpu.r.cs << 16) | (uint16_t)cpu.ip]++, g_ipSamples++;
 		uint32_t la = ((uint32_t)cpu.r.cs << 4) + (uint16_t)cpu.ip;
 		if (la < ipMin) ipMin = la;
 		if (la > ipMax) ipMax = la;
 		if (!cpu.step()) {
 			if (stopped) *stopped = true;
-			if (g_stallDbg && cpu.halted) g_haltCount++;
 			break;
 		}
 		frameExecuted++;
 		double frac = (double)frameExecuted / (double)kVgaInstrPerFrame;
 		kern.vga().setHostMs(frameStartMs + frac * FRAME_MS);
 	}
-	g_instrExec += (uint64_t)n;
+	instrExec += (uint64_t)n;
 	return n;
 }
 
@@ -671,9 +356,6 @@ static int runSlice(Stjr86Cpu &cpu, Stjr86Kernel &kern, double frameStartMs,
 // Command writes (0x331) always queue an ACK (0xfe) so the driver's reset poll
 // terminates.  The MIDI bytes are buffered and fed to the MidiDriver once
 // per frame (see the MPU-401 init block in bootAndRun).
-static FILE *g_mpuLog = nullptr;   // STJR86_MPU_LOG=/abs/path.txt raw 0x330/0x331 protocol trace
-static FILE *g_sbRateLog = nullptr;   // STJR86_SB_RATE_LOG=/abs/path.txt SB DMA mode/rate trace
-static const bool g_fakeMusic = getenv("STJR86_FAKE") != nullptr;   // synthetic queue-path self-test
 
 // The game emits General MIDI over the MPU-401 (it sends SC-55 + XG init and
 // General MIDI program numbers, and writes no OPL).  When the selected driver
@@ -837,158 +519,42 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 	cpu.interruptHook = [&](int vec, Startrek::Stjr86Cpu &c) -> bool {
 		return kern.interrupt(vec, c);
 	};
-	// STJR86_WWATCH=<hex linear>: log writes into that 32-byte window (CPU side).
-	if (const char *w = getenv("STJR86_WWATCH")) {
-		uint32_t v = 0;
-		while (*w) {
-			if (*w >= '0' && *w <= '9') v = v * 16 + (uint32_t)(*w - '0');
-			else if (*w >= 'a' && *w <= 'f') v = v * 16 + (uint32_t)(*w - 'a' + 10);
-			else if (*w >= 'A' && *w <= 'F') v = v * 16 + (uint32_t)(*w - 'A' + 10);
-			else break;
-			w++;
-		}
-		g_watchWrtAddr = v;
-		if (*w == ':') {
-			w++;
-			uint32_t sz = 0;
-			while (*w >= '0' && *w <= '9') { sz = sz * 10 + (uint32_t)(*w - '0'); w++; }
-			if (sz) g_watchWrtSize = sz;
-		}
-		debug("STJR86: write watchpoint on linear %05X..%05X (STJR86_WWATCH)", v, v + g_watchWrtSize - 1);
-	}
-	// STJR86_WVAL=<hex>[:lo-hi]: value watch on guest writes (see stjr86.h).
-	if (const char *w = getenv("STJR86_WVAL")) {
-		auto hexv = [](const char *&p) { uint32_t v = 0;
-			while (*p && *p != '-') {
-				if (*p >= '0' && *p <= '9') v = v * 16 + (uint32_t)(*p - '0');
-				else if (*p >= 'a' && *p <= 'f') v = v * 16 + (uint32_t)(*p - 'a' + 10);
-				else if (*p >= 'A' && *p <= 'F') v = v * 16 + (uint32_t)(*p - 'A' + 10);
-				else break;
-				p++;
-			}
-			return v; };
-		g_watchWval = hexv(w);
-		g_watchWvalLo = 0, g_watchWvalHi = 0xFFFFF;
-		if (*w == ':') {
-			w++;
-			g_watchWvalLo = hexv(w);
-			if (*w == '-') { w++; g_watchWvalHi = hexv(w); }
-		}
-		debug("STJR86: value watch %04X in %05X..%05X (STJR86_WVAL)", g_watchWval, g_watchWvalLo, g_watchWvalHi);
-	}
-	// STJR86_IMGWATCH=1: flag DOS reads that land inside the guest's loaded .EXE image.
-	g_imgWatch = getenv("STJR86_IMGWATCH") != nullptr;
-	// STJR86_WATCH=<hex>: watch BX (16-bit, hex) and keep an instruction pipe.
-	if (const char *w = getenv("STJR86_WATCH")) {
-		uint32_t v = 0;
-		while (*w) {
-			if (*w >= '0' && *w <= '9') v = v * 16 + (uint32_t)(*w - '0');
-			else if (*w >= 'a' && *w <= 'f') v = v * 16 + (uint32_t)(*w - 'a' + 10);
-			else if (*w >= 'A' && *w <= 'F') v = v * 16 + (uint32_t)(*w - 'A' + 10);
-			else break;
-			w++;
-		}
-		g_watchVal = v & 0xFFFF;
-		debug("STJR86: BX watchpoint = %04X + %u-entry instruction pipe (STJR86_WATCH)",
-		      g_watchVal, kStjrPipeSize);
-	}
-	// STJR86_ALLOC=1: trace the guest's private heap manager (see watchStep).
-	g_allocTrace = getenv("STJR86_ALLOC") != nullptr;
-	if (g_allocTrace)
-		debug("STJR86: heap-manager trace ON (STJR86_ALLOC)");
-	// The instruction pipe and the image-clobber detector live in the step hook.
-	if (getenv("STJR86_WATCH") || g_imgWatch || g_allocTrace)
-		cpu.stepHook = [&](Startrek::Stjr86Cpu &c) { watchStep(c, kern); };
-	// STJR86_AUDIO_DEBUG=1: histogram audio-device port traffic + count samples produced
-	// by the SB/PC-speaker pipeline, printed every ~3s and at exit.  Lets us tell, in
-	// gameplay, whether the game drives SB DMA, MPU-401 (MIDI), AdLib/OPL, PC speaker,
-	// or none (Redbook CD audio) - and whether our mixer is actually getting samples.
-	const bool aDbg = getenv("STJR86_AUDIO_DEBUG") != nullptr;
-	// STJR86_INSTR=<n> overrides the per-frame instruction cap (default 300000).
-	// The guest runs until it parks on the next tick, so this is a ceiling, not a
-	// budget; lowering it reintroduces starvation, raising it only helps if the
-	// wall-clock guard (14 ms) is not the binding constraint.
-	if (const char *e = getenv("STJR86_INSTR")) {
-		int v = 0; while (*e >= '0' && *e <= '9') { v = v * 10 + (*e - '0'); e++; }
-		if (v > 0) g_instrPerFrame = v;
-	}
-	g_stallDbg = getenv("STJR86_STALL") != nullptr;
-	if (g_stallDbg)
-		debug("STJR86: stall diagnostic ON (STJR86_STALL) - CS:IP hot spots + INT/kbd/VGA state every 3s");
-	debug("STJR86: per-frame instruction cap = %d (STJR86_INSTR)", g_instrPerFrame);
 	// Determine the mixer's output rate so all our audio streams are fed at it.
 	{
 		Audio::Mixer *mix0 = g_system->getMixer();
-		if (mix0) { uint r = mix0->getOutputRate(); if (r >= 8000 && r <= 192000) g_mixerRate = (int)r; }
-		if (const char *e = getenv("STJR86_MIXRATE")) {
-			int v = 0; while (*e >= '0' && *e <= '9') { v = v * 10 + (*e - '0'); e++; }
-			if (v >= 8000 && v <= 192000) g_mixerRate = v;
-		}
-		if (const char *e = getenv("STJR86_VOL")) {
-			int v = 0; while (*e >= '0' && *e <= '9') { v = v * 10 + (*e - '0'); e++; }
-			if (v >= 0 && v <= 255) g_streamVol = v;
-		}
-		debug("STJR86: mixer output rate = %d Hz, stream channel volume = %d (STJR86_VOL)", g_mixerRate, g_streamVol);
+		if (mix0) { uint r = mix0->getOutputRate(); if (r >= 8000 && r <= 192000) mixerRate = (int)r; }
+		debug("STJR86: mixer output rate = %d Hz, stream channel volume = %d", mixerRate, kStreamVol);
 	}
-	std::map<uint16_t,uint64_t> aWr, aRd;
-	uint64_t totSbSamples = 0, totSpkSamples = 0;
-	// Optional SB WAV dump (driver-only diagnostic): STJR86_SB_WAV=/abs/path.wav writes
-	// the mono 16-bit @22050 stream actually queued to the SB SFX stream, so the real
-	// sample data can be inspected/played offline.  No effect when the env is unset.
-	std::vector<int16_t> sbWav; const int sbWavRate = g_mixerRate;   // dumped stream is now upsampled
-	const bool sbWavOn = getenv("STJR86_SB_WAV") != nullptr;
-	std::vector<int16_t> spkWav; const int spkWavRate = 22050;   // native 22050 speaker (kSpkMixerRate)
-	const bool spkWavOn = getenv("STJR86_SPK_WAV") != nullptr;
-	if (const char *rl = getenv("STJR86_SB_RATE_LOG")) g_sbRateLog = fopen(rl, "wb");
-	// Raw MIDI byte stream fed to the MidiDriver (STJR86_MIDI_FILE=/abs/path.bin).
-	// Raw MIDI byte stream fed to the synth (STJR86_MIDI_FILE=/abs/path.bin) to inspect framing.
-	std::vector<uint8_t> midiAll; const bool midiDumpOn = getenv("STJR86_MIDI_FILE") != nullptr;
-	int sbRunMin = 32767, sbRunMax = -32768;   // running SB sample amplitude over the whole run
-	std::string sbTrace; int sbGapRun = 0, sbGapMax = 0, sbActiveFrames = 0, sbTotalFrames = 0;
-	// Queue-depth estimate: the mixer consumes the QueuingAudioStream in real time
-	// (g_mixerRate samples/s); we produce at virtual time. depth = queued - consumed;
-	// depth < 0 means the mixer ran the queue dry -> silence dropout + resume click
-	// (the live-only artifact sb.wav cannot show). sbDepthMin records the worst case.
-	double sbQueuedUp = 0.0, sbDepthMin = 1e18;
-
 	// --- SB16 FM (OPL3) music emulation -------------------------------------
 	// STJR selects its music driver from trek2.cfg (music=A002 => Sound Blaster
 	// FM / OPL3).  The shared kernel models SB DSP (digital) + PC speaker but NOT
 	// the OPL3 FM chip, so music would be silent.  We drive the raw DOSBox dbopl
 	// Chip here from the game's writes to 0x388-0x38D and mix its output into a
-	// dedicated music QueuingAudioStream.  STJR86_NOOPL=1 disables it.
 	static const int kOplRate = 22050;
 	OPL::DOSBox::DBOPL::Chip *oplChip = nullptr;
 	Audio::QueuingAudioStream *oplStream = nullptr;
 	Audio::SoundHandle oplHandle;
-	// Optional OPL (FM music) pre-mixer WAV dump (driver-only diagnostic).
-	std::vector<int16_t> oplWav; int oplWavRate = kOplRate;
-	StjrSincResampler *oplResL = nullptr, *oplResR = nullptr;  // 22050 -> g_mixerRate band-limit
-	const bool oplWavOn = getenv("STJR86_OPL_WAV") != nullptr;
+	StjrSincResampler *oplResL = nullptr, *oplResR = nullptr;  // 22050 -> mixerRate band-limit
 	uint oplSel = 0;
-	uint64_t totOplSamples = 0;
 	double oplSampleCarry = 0.0;
-	const bool oplEnabled = getenv("STJR86_NOOPL") == nullptr;
 #ifndef DISABLE_DOSBOX_OPL
-	if (oplEnabled) {
+{
 		OPL::DOSBox::DBOPL::InitTables();
 		oplChip = new OPL::DOSBox::DBOPL::Chip();
 		oplChip->Setup(kOplRate);
 		Audio::Mixer *mixerEarly = g_system->getMixer();
-		// OPL renders natively at 22050 but the mixer runs at g_mixerRate (e.g. 44100);
+		// OPL renders natively at 22050 but the mixer runs at mixerRate (e.g. 44100);
 		// queueing at 22050 made the mixer LINEARLY resample it (no low-pass) ->
 		// spectral images -> harsh static. Band-limit here instead; mixer then copies.
-		oplStream = Audio::makeQueuingAudioStream(g_mixerRate, true /*stereo*/);
-		oplResL = new StjrSincResampler((double)kOplRate, (double)g_mixerRate);
-		oplResR = new StjrSincResampler((double)kOplRate, (double)g_mixerRate);
+		oplStream = Audio::makeQueuingAudioStream(mixerRate, true /*stereo*/);
+		oplResL = new StjrSincResampler((double)kOplRate, (double)mixerRate);
+		oplResR = new StjrSincResampler((double)kOplRate, (double)mixerRate);
 		if (mixerEarly && oplStream)
 			mixerEarly->playStream(Audio::Mixer::kMusicSoundType, &oplHandle, oplStream, -1,
-			                        g_streamVol);
+			                        kStreamVol);
 		else if (oplStream)
 			delete oplStream;
 	}
-#else
-	(void)oplEnabled;
 #endif
 
 	// --- MPU-401 MIDI music ----------------------------------------------------
@@ -1000,7 +566,6 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 	StjrMpu401 mpu;
 	MidiDriver *midiDriver = nullptr;
 	StjrMidiFeed midiFeed;
-	uint64_t totMidiBytes = 0;
 	{
 		MidiDriver::DeviceHandle dev = MidiDriver::detectDevice(MDT_PREFER_MT32 | MDT_MIDI);
 		if (dev) {
@@ -1018,17 +583,11 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 			debug("STJR86: no MIDI driver selected; MPU-401 answers ACKs only");
 		}
 	}
-	if (const char *ml = getenv("STJR86_MPU_LOG")) g_mpuLog = fopen(ml, "wb");
-
 	cpu.portHook = [&](uint16_t port, uint8_t val, bool write, Startrek::Stjr86Cpu &) -> uint8_t {
-		if (aDbg) { if (write) aWr[port]++; else aRd[port]++; }
 		// MPU-401 (MIDI) at 0x330 (data) / 0x331 (command/status).  Handle in the
 		// glue and do NOT forward to the kernel stub, so the game's reset/ACK
 		// handshake completes and its MIDI bytes reach the MidiDriver.
 		if (port == 0x330 || port == 0x331) {
-			if (g_mpuLog) fprintf(g_mpuLog, "%c %03X %02X  [uart=%d wsd=%d wsm=%d cmd=%02X ackq=%d]\n",
-			                      write?'W':'R', port, val, (int)mpu.uart, (int)mpu.wsd, (int)mpu.wsm,
-			                      mpu.commandByte, (int)mpu.ackQueue.size());
 			if (write) {
 				if (port == 0x331) mpu.writeCommand(val);
 				else               mpu.writeData(val);
@@ -1064,12 +623,10 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 	::Graphics::PixelFormat fmt = ::Graphics::PixelFormat::createFormatCLUT8();
 	initGraphics(320, 200, &fmt);
 
-	// STJR draws its own software cursor from the INT 33h position (AX=03).  Show only
-	// that one and hide the system cursor, so there is a single pointer.  We then drive
-	// the guest position from the desktop pointer (hostMouseScreen) so the in-game
-	// cursor sits exactly under where the user's pointer is.  STJR86_HOSTCURSOR=1 keeps
-	// the system cursor visible (e.g. for debugging the two-cursor offset).
-	if (!getenv("STJR86_HOSTCURSOR")) CursorMan.showMouse(false);
+	// STJR draws its own software cursor from the INT 33h position (AX=03).  Hide the
+	// system cursor so there is a single pointer; the guest position is driven from
+	// the desktop pointer (hostMouseScreen).
+	CursorMan.showMouse(false);
 
 	StjrVga &vga = kern.vga();
 
@@ -1082,88 +639,42 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 	uint32_t wallStartMs = g_system->getMillis();
 	double frameDeadlineMs = (double)wallStartMs;   // double: uint32 += 16.67 truncated to +16 (62.5fps pacing bug)
 	uint32_t frameCount = 0, fpsReportMs = wallStartMs;   // effective-fps diagnostics
-	uint64_t fpsReportInstr = 0;                            // g_instrExec snapshot for avg instr/frame
+	uint64_t fpsReportInstr = 0;                            // instrExec snapshot for avg instr/frame
 	uint8_t palBuf[256 * 3];
 	uint32_t palHash = 0;
 	uint32_t fbHash = 0;
 
 	// M4 mouse motion tracking: ScummVM gives absolute (x,y); we feed deltas to
 	// hostMouseMotion.  Initial cursor at (0,0); first delta is the absolute.
-	int lastMX = 0, lastMY = 0;
 
 	// M6: SB DMA audio mixer hookup.  A QueuingAudioStream at mixer-native rate
 	// (22050 Hz mono, 16-bit signed) is started once; each frame we drain the
 	// kernel's SB sample ring and queueBuffer it.  The kernel does the linear
 	// interpolation from the SB rate (11111 Hz etc.) to 22050 Hz.
 	static const int kMixerRate = 22050;   // SB+SPK generated internally at 22050 (SPK native)
-	// Feed the mixer at g_mixerRate: we band-limit-upsample the 22050 Hz SB+SPK stream
+	// Feed the mixer at mixerRate: we band-limit-upsample the 22050 Hz SB+SPK stream
 	// below so the mixer copyConverts it (no lossy linear resample -> no HF images).
-	Audio::QueuingAudioStream *sbStream = Audio::makeQueuingAudioStream(g_mixerRate, false /*stereo*/);
+	Audio::QueuingAudioStream *sbStream = Audio::makeQueuingAudioStream(mixerRate, false /*stereo*/);
 	// Each source gets its own mixer-rate stream + persistent band-limited resampler.
-	Audio::QueuingAudioStream *spkStream = Audio::makeQueuingAudioStream(g_mixerRate, false /*stereo*/);
+	Audio::QueuingAudioStream *spkStream = Audio::makeQueuingAudioStream(mixerRate, false /*stereo*/);
 	StjrSincResampler *sbDmaRes = nullptr; int sbDmaResRate = -1;
 	StjrSincResampler *spkRes = nullptr;
 	Audio::SoundHandle sbHandle, spkHandle;
 	Audio::Mixer *mixer = g_system->getMixer();
 	if (mixer && sbStream) {
 		mixer->playStream(Audio::Mixer::kSFXSoundType, &sbHandle, sbStream, -1,
-		                  g_streamVol);
+		                  kStreamVol);
 	}
 	if (mixer && spkStream) {
 		mixer->playStream(Audio::Mixer::kSFXSoundType, &spkHandle, spkStream, -1,
-		                  g_streamVol);
+		                  kStreamVol);
 	} else if (spkStream) {
 		delete spkStream;
 	}
-	// Anchor for the queue-depth estimate: mixer real-time consumption starts here.
-	uint32_t sbT0 = g_system->getMillis();
 	// M16: track CT mixer master volume changes and reflect them on the SB stream.
 	// DOSBox's CT mixer uses 0..31 (4-bit).  ScummVM per-channel volume is 0..255.
 	int sbLastMasterVol = -1;
-	// Driver-only A/B toggles to isolate the source of garbled intro audio: drop the PC
-	// speaker contribution (STJR86_NOSPK) or the SB digital contribution (STJR86_NOSB)
-	// from the mixed SFX stream.  Still pop/drain the rings so the kernel stays in sync.
-	int stjrSbDumped = 0;
-	int stjrSbHiDumped = 0;
-	int stjrMidiDumped = 0;
-	const bool noSpk = getenv("STJR86_NOSPK") != nullptr;
-	const bool noSb  = getenv("STJR86_NOSB")  != nullptr;
-	if (noSpk) debug("STJR86: PC speaker audio muted (STJR86_NOSPK)");
-	if (noSb)  debug("STJR86: SB digital audio muted (STJR86_NOSB)");
-
-	uint32_t audioLastReportMs = 0;
-	auto audioReport = [&](const char *tag) {
-		if (!aDbg) return;
-		struct R { const char*nm; uint16_t lo, hi; } rr[] = {
-			{"SB_DSP",0x220,0x22F},{"SB_MIX",0x22C,0x22D},{"OPL",0x388,0x38B},
-			{"MPU401",0x330,0x331},{"GAME",0x201,0x201},{"SPKR61",0x61,0x61}};
-		std::string s = "[audio "; s += tag; s += "] sbMaster=";
-		s += std::to_string(kern.sbMasterVolume());
-		s += " totSBsamp="; s += std::to_string((unsigned long long)totSbSamples);
-		s += " sbAmp=["; s += std::to_string(sbRunMin); s += ","; s += std::to_string(sbRunMax); s += "]";
-		s += " sbFrames="; s += std::to_string((unsigned)sbActiveFrames); s += "/"; s += std::to_string((unsigned)sbTotalFrames);
-		s += " sbGapMax="; s += std::to_string((unsigned)sbGapMax);
-		{ double consumed = (double)(g_system->getMillis() - sbT0) * (double)g_mixerRate / 1000.0;
-		  s += " sbQdepth="; s += std::to_string((int)(sbQueuedUp - consumed));
-		  s += " sbQdepthMin="; s += std::to_string(sbDepthMin > 1e17 ? 0 : (int)sbDepthMin); }
-		s += " totSPKsamp="; s += std::to_string((unsigned long long)totSpkSamples);
-		s += " totOPLsamp="; s += std::to_string((unsigned long long)totOplSamples);
-		s += " midiBytes="; s += std::to_string((unsigned long long)totMidiBytes);
-		s += " |";
-		for (auto &x : rr) { uint64_t w=0,r=0;
-			for (auto &k : aWr) if (k.first>=x.lo && k.first<=x.hi) w+=k.second;
-			for (auto &k : aRd) if (k.first>=x.lo && k.first<=x.hi) r+=k.second;
-			s += " "; s += x.nm; s += "(w="; s += std::to_string((unsigned long long)w);
-			s += ",r="; s += std::to_string((unsigned long long)r); s += ")"; }
-		s += " sbTrace="; s += sbTrace;
-		debug("%s", s.c_str());
-	};
-
-	// STJR86_FORCE: ignore quit events (headless test rigs get a spurious
-	// EVENT_QUIT during launcher->game handoff and the loop never runs).
-	static const bool g_forceLoop = getenv("STJR86_FORCE") != nullptr;
-	while ((!Engine::shouldQuit() || g_forceLoop) && !kern.terminated()) {
-		if (getenv("STJR86_LOOPTRACE")) { fprintf(stderr, "[loop] iter hostMs=%.1f\n", hostMs); fflush(stderr); }
+	while (!Engine::shouldQuit() && !kern.terminated()) {
 		double frameStartMs = hostMs;
 		vga.beginFrame(frameStartMs);
 
@@ -1185,30 +696,6 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 		int sbMaster = kern.sbMasterVolume();   // 0..31
 		(void)sbLastMasterVol;
 
-		// STJR86_RAMDUMP=<path>: dump the 1 MB guest RAM once, at the first failed seek
-		// (or after STJR86_RAMFRAMES frames when no failure occurs), for offline diffing
-		// against the DOSBox reference snapshots in /workspace/tmp.
-		if (!g_ramDumped) {
-			const char *rd = getenv("STJR86_RAMDUMP");
-			const uint32_t wantFrames = rd ? (uint32_t)(getenv("STJR86_RAMFRAMES") ? atoi(getenv("STJR86_RAMFRAMES")) : 0) : 0;
-			if (rd && (kern.seekFailDiagCount() > 0 || (wantFrames && g_stallFrames >= wantFrames))) {
-				g_ramDumped = true;
-				FILE *f = fopen(rd, "wb");
-				if (f) {
-					for (uint32_t a = 0; a < 0x100000; a += 4096) {
-						uint8_t page[4096];
-						for (uint32_t i = 0; i < 4096; i++) page[i] = cpu.readMem8(a + i);
-						fwrite(page, 1, 4096, f);
-					}
-					fclose(f);
-					debug("STJR86: RAM dump written to %s (frame %u, seekfails=%u)", rd, (unsigned)g_stallFrames,
-					      kern.seekFailDiagCount());
-				} else {
-					debug("STJR86: cannot open RAM dump file %s", rd);
-				}
-			}
-		}
-
 		// Run the guest in slices until it parks or the per-frame caps bite.
 		// A fixed instruction budget starves the guest when sound is on: the
 		// music driver needs more instructions per tick than the budget, so the
@@ -1224,13 +711,13 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 		bool cpuStopped = false;
 		uint32_t frameWallStart = g_system->getMillis();
 		const int kSliceInstr = 2048;
-		const int kFrameCap = g_instrPerFrame;   // STJR86_INSTR overrides the cap
+		const int kFrameCap = kInstrPerFrame;   // STJR86_INSTR overrides the cap
 		while (frameExecuted < (uint64_t)kFrameCap) {
 			if (irqDue > 0) { stjrInjectIrq(cpu, 0x08); irqDue--; }   // also resumes a HLT idle loop
 			int want = (int)std::min<uint64_t>((uint64_t)kSliceInstr, (uint64_t)kFrameCap - frameExecuted);
 			uint32_t ipMin, ipMax;
 			bool stopped = false;
-			uint64_t writesBefore = g_watchWrtCalls;
+			uint64_t writesBefore = g_memWrites;
 			uint64_t readsBefore = g_portReads;
 			int ran = runSlice(cpu, kern, frameStartMs, frameExecuted, want, ipMin, ipMax, &stopped);
 			if (stopped) { cpuStopped = true; break; }
@@ -1245,7 +732,7 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 			// freeze the guest in a retrace wait forever (observed: boot stuck at
 			// 2048 instr/frame in an IN 0x3DA / TEST 08h loop).  Mis-detection is
 			// harmless: the guest pauses for one frame and resumes; it never hangs.
-			if (ipMax - ipMin <= 64 && g_watchWrtCalls == writesBefore && g_portReads == readsBefore) break;
+			if (ipMax - ipMin <= 64 && g_memWrites == writesBefore && g_portReads == readsBefore) break;
 			if (g_system->getMillis() - frameWallStart >= 14) break;   // host-time guard
 		}
 		if (cpuStopped) {
@@ -1284,19 +771,11 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 			g_system->getPaletteManager()->setPalette(palBuf, 0, 256);
 			palHash = ph;
 		}
-		if (g_stallDbg) g_stallPalHash = ph;
 
 		// Framebuffer: linear 320x200 at 0xA0000 (mode 13h).
 		const uint8_t *fb = &cpu._mem[0xA0000];
 		uint32_t fh = 2166136261u;
 		for (int i = 0; i < 320 * 200; i++) fh = (fh ^ fb[i]) * 16777619u;
-		if (g_stallDbg) {
-			// "is the guest actually drawing?" - a black screen shows up as ~0 here even
-			// though the host window may be showing a stale/blank surface.
-			uint64_t n = 0;
-			for (int i = 0; i < 320 * 200; i++) n += (fb[i] != 0);
-			g_fbNonzero = n;
-		}
 		if (fh != fbHash) {
 			g_system->copyRectToScreen(fb, 320, 0, 0, 320, 200);
 			fbHash = fh;
@@ -1311,73 +790,24 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 			int16_t spkIn[1024];
 			int sbGot = kern.sbAudioPop(sbIn, 1024);
 			int spkGot = kern.spkAudioPop(spkIn, 1024);
-			totSbSamples += sbGot; totSpkSamples += spkGot;
-			for (int i = 0; i < sbGot; i++) { if (sbIn[i] < sbRunMin) sbRunMin = sbIn[i]; if (sbIn[i] > sbRunMax) sbRunMax = sbIn[i]; }
-			// One-shot raw-sample dump (driver-only diagnostic) to tell PCM from noise and
-			// to confirm which stream is producing the garble.  Prints the DSP DMA mode +
-			// freq, whether the PC speaker is truly active, and the first samples of each.
-			// Dump the SB stream the first times it actually has samples (and a few more),
-			// so we see the DSP mode/freq and whether the samples are sane PCM or noise.
-			if (aDbg && sbGot > 0 && (stjrSbDumped < 4 || stjrSbHiDumped < 3)) {
-				int nz = 0; int mn = 32767, mx = -32768;
-				for (int i = 0; i < sbGot; i++) { if (sbIn[i]) nz++; if (sbIn[i] < mn) mn = sbIn[i]; if (sbIn[i] > mx) mx = sbIn[i]; }
-				bool hi = (mn < -8000 && mx > 8000);
-				bool doDump = (stjrSbDumped < 4) || hi;
-				if (doDump) {
-					int dumpN = stjrSbDumped < 4 ? 24 : 64;
-					std::string sd = stjrSbDumped < 4 ? ("STJR86 SBdump#" + std::to_string(++stjrSbDumped))
-					                                   : ("STJR86 SBhiDump#" + std::to_string(++stjrSbHiDumped));
-					sd += " mode="; sd += std::to_string(kern.sbMode());
-					sd += " freq="; sd += std::to_string(kern.sbAudioRate());
-					sd += " dmaLeft="; sd += std::to_string(kern.sbDmaLeft());
-					sd += " dmaChan="; sd += std::to_string(kern.sbDmaChan());
-					sd += " dmaLin=0x"; { char hb[16]; uint32_t L = kern.sbDmaLin(); for (int i = 7; i >= 0; i--) { hb[i] = "0123456789ABCDEF"[L & 0xF]; L >>= 4; } hb[8] = 0; sd += hb; }
-					sd += " page=0x"; { char hb[4]; uint16_t P = kern.sbDmaPage(); for (int i = 1; i >= 0; i--) { hb[i] = "0123456789ABCDEF"[P & 0xF]; P >>= 4; } hb[2] = 0; sd += hb; }
-					sd += " addr=0x"; { char hb[8]; uint16_t A = kern.sbDmaAddr(); for (int i = 3; i >= 0; i--) { hb[i] = "0123456789ABCDEF"[A & 0xF]; A >>= 4; } hb[4] = 0; sd += hb; }
-					sd += " got="; sd += std::to_string(sbGot);
-					sd += " nz="; sd += std::to_string(nz);
-					sd += " min="; sd += std::to_string(mn);
-					sd += " max="; sd += std::to_string(mx);
-					sd += " SB["; for (int i = 0; i < sbGot && i < dumpN; i++) { sd += std::to_string(sbIn[i]); sd += ','; }
-					sd += "]";
-					debug("%s", sd.c_str());
-				}
-			}
-			// Per-frame SB delivery trace (driver-only): reveal whether SB arrives as
-			// continuous audio or as bursts separated by silent gaps (mixer underrun).
-			if (aDbg) {
-				sbTotalFrames++;
-				if (sbGot > 0) {
-					sbActiveFrames++;
-					if (sbGapRun > sbGapMax) sbGapMax = sbGapRun;
-					sbGapRun = 0;
-				} else {
-					sbGapRun++;
-				}
-				if ((int)sbTrace.size() < 240)
-					sbTrace += (sbGot == 0) ? '.' : (sbGot < 100 ? '-' : (sbGot < 300 ? '+' : '#'));
-			}
 			int sbRate = kern.sbAudioRate();
 			if (sbRate <= 0) sbRate = 11111;
-			if (noSb) sbGot = 0;
-			if (noSpk) spkGot = 0;
 			// SB digital: band-limit-resample DIRECTLY from the native DSP rate to the mixer
 			// rate (persistent kernel, recreated when the DSP rate changes). The previous
 			// two-stage path linearly interpolated the DSP rate up to 22050 first, which folded
 			// spectral images into the audible band -> harsh static on SB music (interplay-logo
-			// intro). One band-limited step to g_mixerRate lets the mixer copy it cleanly.
-			if (g_sbRateLog && sbGot > 0) { fprintf(g_sbRateLog, "t=%6d mode=%d rate=%5d n=%d\n", (int)frameStartMs, kern.sbMode(), sbRate, sbGot); fflush(g_sbRateLog); }
+			// intro). One band-limited step to mixerRate lets the mixer copy it cleanly.
 			if (sbGot > 0 && sbStream) {
 				if (!sbDmaRes || sbDmaResRate != sbRate) {
 					delete sbDmaRes;
-					sbDmaRes = new StjrSincResampler((double)sbRate, (double)g_mixerRate);
+					sbDmaRes = new StjrSincResampler((double)sbRate, (double)mixerRate);
 					sbDmaResRate = sbRate;
 				}
 				int16_t sbin2[1024];
 				for (int i = 0; i < sbGot; i++)
 					sbin2[i] = (int16_t)(((int32_t)sbIn[i] * sbMaster) / 62);
 				sbDmaRes->push(sbin2, sbGot);
-				int maxUp = (int)((int64_t)sbGot * g_mixerRate / sbRate) + 4 * StjrSincResampler::HW + 32;
+				int maxUp = (int)((int64_t)sbGot * mixerRate / sbRate) + 4 * StjrSincResampler::HW + 32;
 				// Pool of rotating buffers, DisposeAfterUse::NO: queued buffers are
 				// never freed/reused while the mixer may still be reading them.
 				// (Test for heap-lifetime corruption of queued SB buffers.)
@@ -1386,31 +816,19 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 				int16_t *upbuf = sbPool[sbPoolNext]; sbPoolNext = (sbPoolNext + 1) & 15;
 				int gotUp = sbDmaRes->pull(upbuf, maxUp < 8192 ? maxUp : 8192);
 				if (gotUp > 0) {
-					if (sbWavOn) sbWav.insert(sbWav.end(), upbuf, upbuf + gotUp);
-					{ static FILE *qf = nullptr; static bool qchecked = false;
-						if (!qchecked) { qchecked = true; const char *p = getenv("STJR86_QTRACE"); if (p && *p) qf = fopen(p, "w"); }
-						if (qf) { uint32_t c = (uint32_t)gotUp; for (int i = 0; i < gotUp; i++) c = c * 31u + (uint16_t)upbuf[i];
-							fprintf(qf, "QUEUE n=%d first=%d last=%d cksum=%u\n", gotUp, (int)upbuf[0], (int)upbuf[gotUp - 1], c); fflush(qf); } }
 					sbStream->queueBuffer((byte *)upbuf, gotUp * sizeof(int16_t), DisposeAfterUse::NO, Audio::FLAG_16BITS | Audio::FLAG_LITTLE_ENDIAN);
-					sbQueuedUp += (double)gotUp;
-					{
-						double consumed = (double)(g_system->getMillis() - sbT0) * (double)g_mixerRate / 1000.0;
-						double depth = sbQueuedUp - consumed;
-						if (depth < sbDepthMin) sbDepthMin = depth;
-					}
 				} else {
 					// pool slot reused next round; nothing to free
 				}
 			}
 			// PC speaker (native 22050 Hz): own band-limited stream to the mixer rate.
 			if (spkGot > 0 && spkStream) {
-				if (!spkRes) spkRes = new StjrSincResampler((double)kMixerRate, (double)g_mixerRate);
+				if (!spkRes) spkRes = new StjrSincResampler((double)kMixerRate, (double)mixerRate);
 				int16_t spin2[1024];
 				for (int i = 0; i < spkGot; i++)
 					spin2[i] = (int16_t)(((int32_t)spkIn[i] * sbMaster) / 62);
-				if (spkWavOn) spkWav.insert(spkWav.end(), spin2, spin2 + spkGot);
 				spkRes->push(spin2, spkGot);
-				int maxUp = (int)((int64_t)spkGot * g_mixerRate / kMixerRate) + 4 * StjrSincResampler::HW + 32;
+				int maxUp = (int)((int64_t)spkGot * mixerRate / kMixerRate) + 4 * StjrSincResampler::HW + 32;
 				int16_t *upbuf = new int16_t[maxUp];   // delete[]-safe: see SB note above
 				int gotUp = spkRes->pull(upbuf, maxUp);
 				if (gotUp > 0) {
@@ -1420,35 +838,6 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 				}
 			}
 
-		}
-
-		// STJR86_FAKE: synthetic audio injection through the exact live queue
-		// pattern (malloc'd small int16 buffers + DisposeAfterUse::YES).  Used
-		// with STJR86_CHAN_DUMP to test whether the stream/mixer chain preserves
-		// sample values.  A clean 440 Hz sine must come out of chan_ch1.raw clean.
-		if (g_fakeMusic && sbStream) {
-			static int16_t kSine[64];
-			static bool kSineInit = false;
-			if (!kSineInit) {
-				for (int i = 0; i < 64; i++)
-					kSine[i] = (int16_t)(getenv("STJR86_FAKE_DC") ? 10000 : 30000.0 * sin(2.0 * 3.14159265358979 * i / 64.0));
-				kSineInit = true;
-			}
-			static int fakePhase = 0;
-			static int fakeCount = 0;
-			const int N = getenv("STJR86_FAKE_VAR") ? 100 + ((fakeCount * 37) % 900) : 735;
-			int16_t *fbuf = new int16_t[N];   // delete[]-safe: see SB note
-			for (int i = 0; i < N; i++) fbuf[i] = kSine[fakePhase = (fakePhase + 1) & 63];
-			sbStream->queueBuffer((byte *)fbuf, N * sizeof(int16_t), DisposeAfterUse::YES, Audio::FLAG_16BITS | Audio::FLAG_LITTLE_ENDIAN);
-			if ((++fakeCount % 60) == 0) debug("STJR86 FAKE: queued %d bufs", fakeCount);
-			// Drive the mixer manually: dummy SDL audio never fires callbacks.
-			// One frame's worth of stereo 16-bit output per engine frame.
-			// STJR86_NOPUMP=1 disables (test dummy-driver-only path).
-			if (mixer && !getenv("STJR86_NOPUMP")) {
-				static byte pumpBuf[8192];
-				const int pumpLen = (int)(g_mixerRate / 60) * 4;
-				//mixer->mixFramesForTest(pumpBuf, pumpLen);
-			}
 		}
 
 #ifndef DISABLE_DOSBOX_OPL
@@ -1482,19 +871,17 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 						o16[i * 2] = o16[i * 2 + 1] = (int16_t)v;
 					}
 				}
-				totOplSamples += need;
 				if (oplResL && oplResR) {
 					std::vector<int16_t> lIn(need), rIn(need);
 					for (int i = 0; i < need; i++) { lIn[i] = o16[2*i]; rIn[i] = o16[2*i + 1]; }
 					oplResL->push(lIn.data(), need); oplResR->push(rIn.data(), need);
-					int cap = (int)((double)need * g_mixerRate / (double)kOplRate) + 64;
+					int cap = (int)((double)need * mixerRate / (double)kOplRate) + 64;
 					std::vector<int16_t> lOut(cap), rOut(cap);
 					int gl = oplResL->pull(lOut.data(), cap); int gr = oplResR->pull(rOut.data(), cap);
 					int gn = (gl < gr) ? gl : gr;
 					if (gn > 0) {
 						int16_t *sbuf = new int16_t[gn * 2];
 						for (int i = 0; i < gn; i++) { sbuf[2*i] = lOut[i]; sbuf[2*i + 1] = rOut[i]; }
-						if (oplWavOn) { oplWavRate = g_mixerRate; oplWav.insert(oplWav.end(), sbuf, sbuf + gn * 2); }
 						oplStream->queueBuffer((byte *)sbuf, gn * 2 * sizeof(int16_t),
 						                     DisposeAfterUse::YES, Audio::FLAG_16BITS | Audio::FLAG_STEREO | Audio::FLAG_LITTLE_ENDIAN);
 					}
@@ -1502,7 +889,6 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 				} else {
 					oplStream->queueBuffer(out2, need * 2 * sizeof(int16_t),
 					                     DisposeAfterUse::YES, Audio::FLAG_16BITS | Audio::FLAG_STEREO | Audio::FLAG_LITTLE_ENDIAN);
-					if (oplWavOn) oplWav.insert(oplWav.end(), o16, o16 + need * 2);
 				}
 			}
 		}
@@ -1511,21 +897,7 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 		// Feed buffered MIDI bytes to the MidiDriver.  Rendering into the
 		// mixer is handled by the driver itself (MidiDriver_Emulated).
 		if (!mpu.midiBuf.empty()) {
-			if (aDbg && stjrMidiDumped < 2) {
-				stjrMidiDumped++;
-				std::string hx = "STJR86 midiDump#"; hx += std::to_string(stjrMidiDumped);
-				hx += " len="; hx += std::to_string((int)mpu.midiBuf.size()); hx += " [";
-				for (size_t i = 0; i < mpu.midiBuf.size() && i < 48; i++) {
-					uint8_t v = mpu.midiBuf[i];
-					const char *hexd = "0123456789ABCDEF";
-					hx += hexd[(v >> 4) & 0xF]; hx += hexd[v & 0xF]; hx += ' ';
-				}
-				hx += "]";
-				debug("%s", hx.c_str());
-			}
-			if (midiDumpOn) midiAll.insert(midiAll.end(), mpu.midiBuf.begin(), mpu.midiBuf.end());
 			midiFeed.feed(midiDriver, mpu.midiBuf);
-			totMidiBytes += mpu.midiBuf.size();
 			mpu.midiBuf.clear();
 		}
 
@@ -1536,7 +908,6 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 		// cap means the guest is starving for CPU; well below the cap means the
 		// guest parks on ticks and the host is idle between frames.
 		frameCount++;
-		g_stallFrames++;
 		{
 			uint32_t fn = g_system->getMillis();
 			if (fn - fpsReportMs >= 3000) {
@@ -1545,27 +916,11 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 				// the cap means the guest is still starving (raise STJR86_INSTR
 				// or the wall-clock guard is the binding constraint); well below
 				// it means the guest parks on ticks and the host is idle.
-				uint64_t dInstr = g_instrExec - fpsReportInstr;
+				uint64_t dInstr = instrExec - fpsReportInstr;
 				debug("STJR86 perf: %u frames in %ums => %.1f fps (cap=%d, avg %llu instr/frame)",
-				      frameCount, el, frameCount * 1000.0 / (el ? el : 1), g_instrPerFrame,
+				      frameCount, el, frameCount * 1000.0 / (el ? el : 1), kInstrPerFrame,
 				      (unsigned long long)(frameCount ? dInstr / frameCount : 0));
-				frameCount = 0; fpsReportMs = fn; fpsReportInstr = g_instrExec;
-			}
-		}
-
-		if (aDbg && g_system->getMillis() - audioLastReportMs > 3000) {
-			audioLastReportMs = g_system->getMillis();
-			audioReport("periodic");
-		}
-
-		// Stall diagnostic: what is the guest actually doing/waiting on right now?
-		if (g_stallDbg) {
-			static uint32_t stallReportMs = 0;
-			uint32_t nowR = g_system->getMillis();
-			if (!stallReportMs) stallReportMs = nowR;
-			if (nowR - stallReportMs >= 3000) {
-				stallReportMs = nowR;
-				stallReport(cpu, kern, "periodic");
+				frameCount = 0; fpsReportMs = fn; fpsReportInstr = instrExec;
 			}
 		}
 
@@ -1574,9 +929,6 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 		// INT 33h state (no IRQ12 -- STJR polls AX=03).
 		Common::Event ev;
 		while (g_system->getEventManager()->pollEvent(ev)) {
-			if (getenv("STJR86_INPUTTRACE"))
-				fprintf(stderr, "[input] type=%d mouse=(%d,%d) kbd=%d\n", (int)ev.type,
-				        ev.mouse.x, ev.mouse.y, (int)ev.kbd.keycode);
 			switch (ev.type) {
 			case Common::EVENT_KEYDOWN:
 				hostKey(cpu, kern, ev.kbd.keycode, true);
@@ -1585,17 +937,7 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 				hostKey(cpu, kern, ev.kbd.keycode, false);
 				break;
 			case Common::EVENT_MOUSEMOVE:
-				// Drive the guest cursor to the desktop pointer (proportional mapping into
-				// the guest's INT 33h range) so the two coincide.  STJR86_RELMOUSE=1 falls
-				// back to the old relative-delta feeding.
-				if (getenv("STJR86_RELMOUSE")) {
-					kern.hostMouseMotion((float)(ev.mouse.x - lastMX),
-					                     (float)(ev.mouse.y - lastMY));
-				} else {
-					kern.hostMouseScreen((float)ev.mouse.x, (float)ev.mouse.y, 320, 200);
-				}
-				lastMX = ev.mouse.x;
-				lastMY = ev.mouse.y;
+				kern.hostMouseScreen((float)ev.mouse.x, (float)ev.mouse.y, 320, 200);
 				break;
 			case Common::EVENT_LBUTTONDOWN: kern.hostMouseButton(0, true);  break;
 			case Common::EVENT_LBUTTONUP:   kern.hostMouseButton(0, false); break;
@@ -1629,14 +971,6 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 		}
 	}
 
-	if (aDbg) {
-		audioReport("final");
-		debug("[audio final] port writes (by port number):");
-		int _pc = 0;
-		for (auto &k : aWr) { if (++_pc > 48) break;
-			debug("  wr 0x%03X : %llu", k.first, (unsigned long long)k.second); }
-	}
-
 	if (oplChip) {
 		delete oplChip;
 		oplChip = nullptr;
@@ -1646,79 +980,10 @@ Common::Error Stjr86EmuStub::bootAndRun(const std::string &dataDir,
 		delete midiDriver;
 		midiDriver = nullptr;
 	}
-	if (g_mpuLog) { fclose(g_mpuLog); g_mpuLog = nullptr; }
 	delete oplResL; oplResL = nullptr;
 	delete oplResR; oplResR = nullptr;
-	if (g_sbRateLog) { fclose(g_sbRateLog); g_sbRateLog = nullptr; }
 	delete sbDmaRes; sbDmaRes = nullptr;
 	delete spkRes; spkRes = nullptr;
-
-	if (sbWavOn && !sbWav.empty()) {
-		const char *wp = getenv("STJR86_SB_WAV");
-		FILE *wf = fopen(wp, "wb");
-		if (wf) {
-			uint32_t dataBytes = (uint32_t)(sbWav.size() * 2);
-			uint32_t riffSz    = 36 + dataBytes;
-			uint32_t byteRate  = (uint32_t)sbWavRate * 2;   // mono 16-bit
-			auto w32 = [&](uint32_t v){ fwrite(&v, 1, 4, wf); };
-			auto w16 = [&](uint16_t v){ fwrite(&v, 1, 2, wf); };
-			fwrite("RIFF", 1, 4, wf); w32(riffSz); fwrite("WAVE", 1, 4, wf);
-			fwrite("fmt ", 1, 4, wf); w32(16); w16(1); w16(1); w32((uint32_t)sbWavRate);
-			w32(byteRate); w16(2); w16(16);
-			fwrite("data", 1, 4, wf); w32(dataBytes);
-			fwrite(sbWav.data(), 1, dataBytes, wf);
-			fclose(wf);
-			debug("STJR86: wrote SB WAV '%s' (%u samples @ %d Hz mono)", wp, (unsigned)sbWav.size(), sbWavRate);
-		} else {
-			debug("STJR86: could not open SB WAV '%s' for writing", wp);
-		}
-	}
-	if (spkWavOn && !spkWav.empty()) {
-		const char *wp = getenv("STJR86_SPK_WAV");
-		FILE *wf = fopen(wp, "wb");
-		if (wf) {
-			uint32_t dataBytes = (uint32_t)(spkWav.size() * 2);
-			uint32_t riffSz    = 36 + dataBytes;
-			uint32_t byteRate  = (uint32_t)spkWavRate * 2;
-			auto w32 = [&](uint32_t v){ fwrite(&v, 1, 4, wf); };
-			auto w16 = [&](uint16_t v){ fwrite(&v, 1, 2, wf); };
-			fwrite("RIFF", 1, 4, wf); w32(riffSz); fwrite("WAVE", 1, 4, wf);
-			fwrite("fmt ", 1, 4, wf); w32(16); w16(1); w16(1); w32((uint32_t)spkWavRate);
-			w32(byteRate); w16(2); w16(16);
-			fwrite("data", 1, 4, wf); w32(dataBytes);
-			fwrite(spkWav.data(), 1, dataBytes, wf);
-			fclose(wf);
-			debug("STJR86: wrote SPK WAV '%s' (%u samples @ %d Hz mono)", wp, (unsigned)spkWav.size(), spkWavRate);
-		}
-	}
-
-
-	if (oplWavOn && !oplWav.empty()) {
-		const char *wp = getenv("STJR86_OPL_WAV");
-		FILE *wf = fopen(wp, "wb");
-		if (wf) {
-			uint32_t dataBytes = (uint32_t)(oplWav.size() * 2);
-			uint32_t riffSz    = 36 + dataBytes;
-			uint32_t byteRate  = (uint32_t)oplWavRate * 4;   // stereo 16-bit
-			auto w32 = [&](uint32_t v){ fwrite(&v, 1, 4, wf); };
-			auto w16 = [&](uint16_t v){ fwrite(&v, 1, 2, wf); };
-			fwrite("RIFF", 1, 4, wf); w32(riffSz); fwrite("WAVE", 1, 4, wf);
-			fwrite("fmt ", 1, 4, wf); w32(16); w16(1); w16(2); w32((uint32_t)oplWavRate);
-			w32(byteRate); w16(4); w16(16);
-			fwrite("data", 1, 4, wf); w32(dataBytes);
-			fwrite(oplWav.data(), 1, dataBytes, wf);
-			fclose(wf);
-			debug("STJR86: wrote OPL WAV '%s' (%u samples @ %d Hz stereo)", wp, (unsigned)oplWav.size(), oplWavRate);
-		}
-	}
-	if (midiDumpOn && !midiAll.empty()) {
-		const char *mp = getenv("STJR86_MIDI_FILE");
-		FILE *mf = fopen(mp, "wb");
-		if (mf) { fwrite(midiAll.data(), 1, midiAll.size(), mf); fclose(mf);
-			debug("STJR86: wrote raw MIDI stream '%s' (%u bytes)", mp, (unsigned)midiAll.size()); }
-	}
-
-	if (g_stallDbg) { g_stallLastVec.clear(); stallReport(cpu, kern, "final-cumulative"); }
 
 	debug("STJR86: exiting frame loop (terminated=%d quit=%d int21=%llu)",
 	      (int)kern.terminated(), (int)Engine::shouldQuit(),

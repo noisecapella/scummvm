@@ -18,8 +18,6 @@
 #include <cstdint>
 #include <cstddef>
 #include <functional>
-#include <vector>
-#include <tuple>
 // Standalone type aliases matching ScummVM's common/types.h
 using uint8  = uint8_t;
 using uint16 = uint16_t;
@@ -30,55 +28,10 @@ using int32  = int32_t;
 
 namespace Startrek {
 
-// Optional memory-write log used to compare memory side effects against the
-// reference run. Entry: linear address, size, value, CS, IP of the writing
-// instruction.
-extern bool g_logWrites;
-
-// STJR86_WWATCH=<hex linear address>: report the first writes that touch a 32-byte
-// window at that address, with the writing CS:IP.  Used to find who fills an area the
-// guest later executes as code (a module/overlay that never got loaded).
-extern uint32_t g_watchWrtAddr;
-#include <cstdint>
-extern uint64_t g_watchWrtCalls;   // total writeMem8/16 calls (diagnostic)
-extern uint64_t g_portReads;       // total inPort8/16 calls (frame loop: port polls are not parked)
-extern uint32_t g_watchWrtHits;
-
-// STJR86_IMGWATCH=1: flag every DOS read (INT 21h AH=3Fh) whose destination overlaps the
-// guest's own loaded .EXE image - that destroys the program's code.  The kernel prints the
-// file and sets g_readClobber; the emulator then dumps the instructions that led to it.
-extern bool g_imgWatch;
-// With STJR86_IMGWATCH: one bit per 4K page of guest RAM, set whenever the CPU fetches
-// an instruction from that page.  Lets the kernel's "file read overwrote the program"
-// check tell real code from the program's own data/BSS (which is inside the .EXE image
-// too, so a plain range test fires on innocent save-game reads).
-extern uint8_t g_execPage[256];
-extern int g_readClobber;
-
-// STJR86_WVAL=<hex value>[:<lo>-<hi>]: report every guest write of that 16-bit value
-// (or of a byte pair forming it) inside the given linear range.  Finds who stores a bogus
-// segment into a data structure, without knowing the structure's address in advance.
-extern bool g_allocTrace;         // STJR86_ALLOC=1: trace the guest's private heap manager
-extern uint32_t g_watchWrtSize;   // STJR86_WWATCH window width (default 32)
-extern uint32_t g_watchWval;      // value to match, 0xFFFFFFFF = off
-extern uint32_t g_watchWvalLo;   // first linear address
-extern uint32_t g_watchWvalHi;   // last linear address
-
-// Ring buffer of the most recent writes into the STJR86_WWATCH window (post-mortem:
-// who clobbered an area that the guest later executes or reads).
-#define WWATCH_RING 64
-struct WWatchHit {
-	uint32_t n;      // hit ordinal
-	uint32_t addr;   // linear address
-	int size;        // 1 or 2
-	uint32_t v;      // value written
-	uint16_t cs, ip, ds, es, si, di;
-	uint16_t bp, ax, cx, dx, sp;
-	uint8_t op[6];   // bytes at CS:IP (the storing instruction)
-};
-extern WWatchHit g_watchWrtRing[WWATCH_RING];
-extern uint32_t g_watchWrtRingN;
-extern std::vector<std::tuple<uint32_t, int, uint32_t, uint16_t, uint16_t>> g_writes;
+// Monotonic counters of guest memory writes and port reads. The frame loop
+// snapshots them to detect a guest that is spinning without side effects.
+extern uint64_t g_memWrites;
+extern uint64_t g_portReads;
 
 struct Reg16 {
 	uint16 ax, bx, cx, dx, si, di, bp, sp;
@@ -154,7 +107,6 @@ public:
 	uint16_t readMem16(uint32_t addr) const;
 	uint32_t readMem32(uint32_t addr) const;
 	void     writeMem8(uint32_t addr, uint8_t v);
-	void     logWatchWrite(uint32_t addr, int size, uint32_t v);
 	void     writeMem16(uint32_t addr, uint16_t v);
 	void     writeMem32(uint32_t addr, uint32_t v);
 	// 32-bit segment-relative accessors.
@@ -251,9 +203,7 @@ public:
 	void setZS8(uint8 v);
 
 	// Per-instruction hook, called just BEFORE each instruction executes (so the
-	// registers it sees are the inputs of the instruction about to run).  Used by the
-	// STJR86_WATCH diagnostic to find which instruction produces a given register
-	// value; costs one null check per instruction when unset.
+	// registers it sees are the inputs of the instruction about to run).
 	std::function<void(Stjr86Cpu &)> stepHook;
 
 	// Interrupt dispatch hook. Returns true if handled (it set CS:IP).
