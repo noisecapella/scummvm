@@ -4,6 +4,7 @@ MODULE_OBJS = \
 	metaengine.o \
 	startrek.o \
 	stjr86.o \
+	stjr86jit.o \
 	stjr86kern.o \
 	stjr86vga.o \
 	stjr86kbd.o \

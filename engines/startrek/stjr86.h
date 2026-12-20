@@ -206,6 +206,11 @@ public:
 	// registers it sees are the inputs of the instruction about to run).
 	std::function<void(Stjr86Cpu &)> stepHook;
 
+	// JIT self-modifying-code hook: called with the linear address on every
+	// guest memory write (nullptr when no JIT is active).  Set by the JIT
+	// driver so cached blocks over written code pages are flushed.
+	void (*jitWriteHook)(uint32_t) = nullptr;
+
 	// Interrupt dispatch hook. Returns true if handled (it set CS:IP).
 	std::function<bool(int, Stjr86Cpu &)> interruptHook;
 

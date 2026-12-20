@@ -4,6 +4,7 @@
 //
 // stjr86.cpp — 8086/8088 core. Complete base-ISA decode/execute.
 
+#include <cstdio>
 #include "stjr86.h"
 
 #include "common/debug.h"
@@ -54,10 +55,12 @@ uint32_t Stjr86Cpu::readMem32(uint32_t addr) const {
 }
 void Stjr86Cpu::writeMem8(uint32_t addr, uint8_t v) {
 	g_memWrites++;
+	if (jitWriteHook) jitWriteHook(addr & 0xFFFFFu);
 	_mem[emsXlat(addr & 0xFFFFFu)] = v;
 }
 void Stjr86Cpu::writeMem16(uint32_t addr, uint16_t v) {
 	g_memWrites++;
+	if (jitWriteHook) jitWriteHook(addr & 0xFFFFFu);
 	addr &= 0xFFFFF;
 	if ((addr & 0xFFFu) != 0xFFFu) {
 		uint32_t a = emsXlat(addr);

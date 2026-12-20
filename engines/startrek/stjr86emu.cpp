@@ -13,6 +13,7 @@
 
 
 #include "engines/startrek/stjr86.h"
+#include "engines/startrek/stjr86jit.h"
 #include "engines/startrek/stjr86kern.h"
 #include "engines/startrek/stjr86vga.h"
 #include "engines/startrek/stjr86kbd.h"
@@ -286,6 +287,34 @@ static void hostKey(Stjr86Cpu &cpu, Stjr86Kernel &kern, Common::KeyCode kc, bool
 	stjrInjectIrq(cpu, 0x09);
 }
 
+// ROM callback intercept: when the program FAR-CALLs a BIOS handler address
+// in CS=0xF000 (e.g. vec 8's IVT target at F000:FEA5), the stub bytes would
+// execute as zeros. Dispatch the C++ handler and IRET back to the caller.
+// Returns true if a stub was handled (the caller should re-examine CS:IP).
+static bool handleRomStub(Stjr86Cpu &cpu, Stjr86Kernel &kern) {
+	if (cpu.r.cs != 0xF000) return false;
+	uint16_t ip = (uint16_t)cpu.ip;
+	uint8_t vec = lookupRomStubVec(ip, cpu);
+	if (vec == 0xFF) return false;
+	if (vec == 0x08) kern.romTimerTick();
+	else if (vec == 0x09) romKbdIrq1(cpu, kern);
+	// DOSBox's CB_IRQ*/default-handler raw callbacks at F000:xxxx always end in
+	// IRET (CORE_IRQRET), popping IP, CS and FLAGS (6 bytes) - even when the
+	// caller reached them via a far CALL that pushed only 4.  Popping just 4
+	// desyncs the stack by 2 bytes; when the caller's next instruction is itself
+	// a RETF this corrupts control flow (observed: TREKJR quits via a spurious
+	// INT 20h right after the Interplay logo).  Match DOSBox: pop 6.
+	uint32_t ssp = cpu.segOff(cpu.r.ss, cpu.r.sp);
+	uint16_t rip = cpu.readMem16(ssp + 0);
+	uint16_t rcs = cpu.readMem16(ssp + 2);
+	uint16_t rfl = cpu.readMem16(ssp + 4);
+	cpu.r.sp += 6;
+	cpu.r.cs = rcs;
+	cpu.ip = rip;
+	cpu.flags = rfl;
+	return true;
+}
+
 // Run up to maxInstr instructions, advancing the VGA host clock proportionally
 // to the frame's running instruction total (same kInstrPerFrame scale;
 // the retrace status wraps, so overshoot past FRAME_MS is harmless).  Tracks the
@@ -293,39 +322,35 @@ static void hostKey(Stjr86Cpu &cpu, Stjr86Kernel &kern, Common::KeyCode kc, bool
 // handful of bytes, e.g. polling the BIOS tick counter at 0x46C) from real work.
 // Returns the number of instructions executed; *stopped is set if the CPU halted
 // (HLT) or hit an unsupported opcode before maxInstr was reached.
+// With the JIT enabled, blocks run through the code cache; -1 (declined) falls
+// back to the interpreter loop below for the remainder of the slice.
 static int runSlice(Stjr86Cpu &cpu, Stjr86Kernel &kern, double frameStartMs,
                     uint64_t &frameExecuted, int maxInstr,
-                    uint32_t &ipMin, uint32_t &ipMax, bool *stopped) {
+                    uint32_t &ipMin, uint32_t &ipMax, bool *stopped, Stjr86Jit *jit) {
 	ipMin = 0xFFFFFFFFu; ipMax = 0;
-	int n = 0;
-	for (; n < maxInstr; n++) {
-		// ROM callback intercept: when the program FAR-CALLs a BIOS handler
-		// address in CS=0xF000 (e.g. vec 8's IVT target at F000:FEA5), the
-		// stub bytes would execute as zeros. Dispatch the C++ handler and
-		// IRETF back to the FAR CALL's caller (matching the 2-word push).
-		if (cpu.r.cs == 0xF000) {
-			uint16_t ip = (uint16_t)cpu.ip;
-			uint8_t vec = lookupRomStubVec(ip, cpu);
-			if (vec != 0xFF) {
-				if (vec == 0x08) kern.romTimerTick();
-				else if (vec == 0x09) romKbdIrq1(cpu, kern);
-				// DOSBox's CB_IRQ*/default-handler raw callbacks at F000:xxxx always
-				// end in IRET (CORE_IRQRET), popping IP, CS and FLAGS (6 bytes) - even
-				// when the caller reached them via a far CALL that pushed only 4.  Popping
-				// just 4 desyncs the stack by 2 bytes; when the caller's next instruction
-				// is itself a RETF this corrupts control flow (observed: TREKJR quits via
-				// a spurious INT 20h right after the Interplay logo).  Match DOSBox: pop 6.
-				uint32_t ssp = cpu.segOff(cpu.r.ss, cpu.r.sp);
-				uint16_t rip = cpu.readMem16(ssp + 0);
-				uint16_t rcs = cpu.readMem16(ssp + 2);
-				uint16_t rfl = cpu.readMem16(ssp + 4);
-				cpu.r.sp += 6;
-				cpu.r.cs = rcs;
-				cpu.ip = rip;
-				cpu.flags = rfl;
+	if (jit) {
+		int total = 0;
+		while (total < maxInstr) {
+			uint32_t m2 = ipMin, M2 = ipMax;
+			bool s2 = false;
+			int ran = jit->run(cpu, maxInstr - total, m2, M2, &s2);
+			if (ran == -1) break;  // declined: interpreter loop below
+			if (ran == -2) {       // reached CS=0xF000: run the stub, re-enter
+				if (!handleRomStub(cpu, kern)) break;
 				continue;
 			}
+			if (m2 < ipMin) ipMin = m2;
+			if (M2 > ipMax) ipMax = M2;
+			total += ran;
+			frameExecuted += (uint64_t)ran;
+			if (s2) { if (stopped) *stopped = true; instrExec += (uint64_t)total; return total; }
+			if (ran == 0) break;
 		}
+		if (total > 0) { instrExec += (uint64_t)total; return total; }
+	}
+	int n = 0;
+	for (; n < maxInstr; n++) {
+		if (handleRomStub(cpu, kern)) continue;
 		uint32_t la = ((uint32_t)cpu.r.cs << 4) + (uint16_t)cpu.ip;
 		if (la < ipMin) ipMin = la;
 		if (la > ipMax) ipMax = la;
@@ -499,6 +524,11 @@ Common::Error Stjr86Emu::bootAndRun(const std::string &dataDir,
 
 	Startrek::Stjr86Cpu cpu;
 	Startrek::Stjr86Kernel kern;
+	// x86-64 JIT (Phase 2a): blocks run through the code cache; untranslated
+	// opcodes fall back to the interpreter.  On non-x86-64 hosts the JIT
+	// declines and the interpreter loop runs unchanged.
+	Startrek::Stjr86Jit jit;
+	cpu.jitWriteHook = Startrek::stjr86JitWriteHook;
 	// The kernel maps guest C:\<path> to <root>/...; C:\TREK2 is the install dir, so
 	// _root must be the directory that contains TREK2.
 	kern.init(&cpu, rootForC.c_str());
@@ -715,9 +745,7 @@ Common::Error Stjr86Emu::bootAndRun(const std::string &dataDir,
 			bool stopped = false;
 			uint64_t writesBefore = g_memWrites;
 			uint64_t readsBefore = g_portReads;
-			int ran = runSlice(cpu, kern, frameStartMs, frameExecuted, want, ipMin, ipMax, &stopped);
-			if (stopped) { cpuStopped = true; break; }
-			if (ran < want) break;   // safety: slice ended early for another reason
+			int ran = runSlice(cpu, kern, frameStartMs, frameExecuted, want, ipMin, ipMax, &stopped, nullptr);
 			// Parked until the next tick: a full slice inside a tiny IP window
 			// that wrote nothing to memory AND read no ports is a memory poll
 			// (tick counter / input flag), whose condition the frame loop advances
